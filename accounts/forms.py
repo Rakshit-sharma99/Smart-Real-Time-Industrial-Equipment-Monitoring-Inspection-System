@@ -1,3 +1,4 @@
+"""Authentication, self-service profile, and manager staff-administration forms."""
 from django import forms
 from django.contrib.auth.forms import AuthenticationForm, PasswordChangeForm, SetPasswordForm, UserCreationForm
 from django.contrib.auth.models import User
@@ -7,19 +8,29 @@ from core.forms import BootstrapFormMixin
 from .models import Role
 
 
+def _update_profile(user, **fields):
+    """Persist one or more StaffProfile attributes for `user`."""
+    profile = user.profile
+    for attr, value in fields.items():
+        setattr(profile, attr, value)
+    profile.save(update_fields=list(fields))
+
+
 class LoginForm(BootstrapFormMixin, AuthenticationForm):
-    pass
+    """Bootstrap-styled login form."""
 
 
 class StyledPasswordChangeForm(BootstrapFormMixin, PasswordChangeForm):
-    pass
+    """Bootstrap-styled self-service password change form."""
 
 
 class StyledSetPasswordForm(BootstrapFormMixin, SetPasswordForm):
-    pass
+    """Bootstrap-styled manager password reset form."""
 
 
 class ProfileForm(BootstrapFormMixin, forms.ModelForm):
+    """Allows a signed-in staff member to update their name, email, and phone."""
+
     phone = forms.CharField(max_length=20, required=False)
 
     class Meta:
@@ -33,12 +44,13 @@ class ProfileForm(BootstrapFormMixin, forms.ModelForm):
     def save(self, commit=True):
         user = super().save(commit=commit)
         if commit:
-            user.profile.phone = self.cleaned_data["phone"]
-            user.profile.save(update_fields=["phone"])
+            _update_profile(user, phone=self.cleaned_data["phone"])
         return user
 
 
 class StaffCreateForm(BootstrapFormMixin, UserCreationForm):
+    """Creates a new staff user and links their StaffProfile to the active restaurant."""
+
     role = forms.ChoiceField(choices=Role.choices, initial=Role.WAITER)
     phone = forms.CharField(max_length=20, required=False)
 
@@ -53,9 +65,12 @@ class StaffCreateForm(BootstrapFormMixin, UserCreationForm):
     def save(self, commit=True):
         user = super().save(commit=commit)
         if commit:
-            profile = user.profile
-            profile.role, profile.phone, profile.restaurant = self.cleaned_data["role"], self.cleaned_data["phone"], self.restaurant
-            profile.save()
+            _update_profile(
+                user,
+                role=self.cleaned_data["role"],
+                phone=self.cleaned_data["phone"],
+                restaurant=self.restaurant,
+            )
         return user
 
 
@@ -88,6 +103,9 @@ class StaffUpdateForm(BootstrapFormMixin, forms.ModelForm):
     def save(self, commit=True):
         user = super().save(commit=commit)
         if commit:
-            user.profile.role, user.profile.phone = self.cleaned_data["role"], self.cleaned_data["phone"]
-            user.profile.save(update_fields=["role", "phone"])
+            _update_profile(
+                user,
+                role=self.cleaned_data["role"],
+                phone=self.cleaned_data["phone"],
+            )
         return user
