@@ -1,3 +1,4 @@
+"""Data model for per-recipient in-app staff notifications."""
 from django.conf import settings
 from django.db import models
 from django.utils import timezone
@@ -6,7 +7,11 @@ from tables.models import Restaurant
 
 
 class Notification(models.Model):
+    """Persistent alert shown in the notification bell and inbox for one staff member."""
+
     class Kind(models.TextChoices):
+        """Event categories emitted across inspections, tasks, bookings, and floor state."""
+
         INSPECTION = "INSPECTION", "Inspection completed"
         CLEANING_NEEDED = "CLEANING_NEEDED", "Table needs cleaning"
         TASK_ASSIGNED = "TASK_ASSIGNED", "Task assigned"
@@ -21,8 +26,16 @@ class Notification(models.Model):
         BOOKING_AFFECTED = "BOOKING_AFFECTED", "Booking affected by a table change"
         WAITER_NEEDED = "WAITER_NEEDED", "Guests waiting for a waiter"
 
-    recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications")
-    restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="notifications")
+    recipient = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="notifications",
+    )
+    restaurant = models.ForeignKey(
+        Restaurant,
+        on_delete=models.CASCADE,
+        related_name="notifications",
+    )
     kind = models.CharField(max_length=25, choices=Kind.choices)
     title = models.CharField(max_length=160)
     message = models.TextField(blank=True)
@@ -32,7 +45,9 @@ class Notification(models.Model):
 
     class Meta:
         ordering = ["-created_at", "-id"]
-        indexes = [models.Index(fields=["recipient", "is_read", "-created_at"], name="notification_inbox")]
+        indexes = [
+            models.Index(fields=["recipient", "is_read", "-created_at"], name="notification_inbox"),
+        ]
 
     def __str__(self):
         return f"{self.recipient} - {self.title}"
