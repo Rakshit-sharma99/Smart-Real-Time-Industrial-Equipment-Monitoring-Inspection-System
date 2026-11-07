@@ -34,10 +34,17 @@ from .models import Reservation, WaitlistEntry
 HISTORY_DAYS = 30
 MIN_REMAINING = 2       # an eating group is never predicted to leave in less than this (minutes)
 DEFAULT_RESET = 8       # minutes to clear and reset a table when there is no history yet
+_CLEARING_STATUSES = (
+    TableStatus.VACANT_NEEDS_CLEARING,
+    TableStatus.CLEANING_REQUIRED,
+    TableStatus.CLEANING_IN_PROGRESS,
+)
 
 
 @dataclass
 class TableForecast:
+    """Predicted time until a table becomes ready for the next waiting party."""
+
     table: object
     minutes: int          # until free and clean
     reason: str           # "free now", "seated 48 min (usually 70)", "being cleaned"
@@ -68,7 +75,7 @@ def forecast_tables(restaurant, now=None):
         status = table.status
         if status == TableStatus.READY:
             minutes, reason = 0, "free now"
-        elif status in (TableStatus.VACANT_NEEDS_CLEARING, TableStatus.CLEANING_REQUIRED, TableStatus.CLEANING_IN_PROGRESS):
+        elif status in _CLEARING_STATUSES:
             dirty_for = (now - table.dirty_since).total_seconds() / 60 if table.dirty_since else 0
             minutes = max(1, round(reset - dirty_for))
             reason = "being cleaned" if status == TableStatus.CLEANING_IN_PROGRESS else "needs cleaning"
@@ -105,6 +112,7 @@ def plan(restaurant, now=None):
 
 
 def publish(restaurant):
+    """Broadcast waitlist updates to live floor and reservation subscribers."""
     realtime.publish("waitlist.changed", restaurant_id=restaurant.pk, topics=["reservations"], everyone=True, data={})
 
 
