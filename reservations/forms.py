@@ -1,3 +1,4 @@
+"""Forms for table availability search, booking creation, walk-ins, waitlist, and filtering."""
 from datetime import datetime, timedelta
 
 from django import forms
@@ -54,6 +55,8 @@ class BookingForm(BookingSearchForm):
 
 
 class WalkInForm(BootstrapFormMixin, forms.Form):
+    """Form for immediately seating walk-in guests at a ready table."""
+
     table = forms.ModelChoiceField(queryset=RestaurantTable.objects.none(), empty_label="Choose a free table")
     guests = forms.IntegerField(min_value=1, max_value=30)
     customer_name = forms.CharField(max_length=100, required=False, label="Name (optional)")
@@ -68,6 +71,8 @@ class WalkInForm(BootstrapFormMixin, forms.Form):
 
 
 class WaitlistForm(BootstrapFormMixin, forms.Form):
+    """Form for adding a party to the door waiting queue."""
+
     guests = forms.IntegerField(min_value=1, max_value=30, initial=2)
     customer_name = forms.CharField(max_length=100, required=False, label="Name (optional)")
     phone = forms.CharField(max_length=20, required=False, label="Phone (optional)",
@@ -75,6 +80,8 @@ class WaitlistForm(BootstrapFormMixin, forms.Form):
 
 
 class ReservationFilterForm(BootstrapFormMixin, forms.Form):
+    """Filter bar for the reservation list by date, status, or customer search."""
+
     STATUS_CHOICES = [("upcoming", "Upcoming & seated"), ("all", "All statuses"), *Reservation.Status.choices]
 
     date = forms.DateField(required=False, widget=forms.DateInput(attrs={"type": "date"}))
@@ -82,6 +89,7 @@ class ReservationFilterForm(BootstrapFormMixin, forms.Form):
     q = forms.CharField(required=False, label="Search", widget=forms.TextInput(attrs={"type": "search", "placeholder": "Name, phone or RS-0001"}))
 
     def filter(self, reservations):
+        """Apply validated filter parameters to a Reservation queryset."""
         if not self.is_valid():
             return reservations.active()
         data = self.cleaned_data
