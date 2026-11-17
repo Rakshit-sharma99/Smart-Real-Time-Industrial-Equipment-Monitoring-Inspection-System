@@ -1,17 +1,21 @@
 {% extends "base_minimal.html" %}
+{# Staff sign-in page rendered by accounts.views.LoginView on the minimal layout. #}
 {% block content %}
 <div class="auth-card">
   <h1 class="h4 mb-1">Sign in</h1>
   <p class="text-body-secondary mb-4">Restaurant floor, tasks and bookings</p>
   <form method="post" novalidate>
     {% csrf_token %}
+    {# Shown when LoginView returns HTTP 429 after exceeding LOGIN_MAX_FAILED_ATTEMPTS. #}
     {% if locked_out %}<div class="alert alert-danger" role="alert">Too many failed sign-in attempts. Wait 15 minutes and try again.</div>{% endif %}
     {% include "partials/form_errors.html" %}
     {% include "partials/form_field.html" with field=form.username %}
     {% include "partials/form_field.html" with field=form.password %}
+    {# Preserves the post-login redirect target supplied by @login_required. #}
     <input type="hidden" name="next" value="{{ next }}">
     <button class="btn btn-primary w-100" type="submit"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i> Sign in</button>
   </form>
+  {# Development-only hint listing seeded demo accounts; hidden when DEBUG is False. #}
   {% if DEBUG %}
   <div class="demo-hint">
     <i class="bi bi-info-circle" aria-hidden="true"></i>

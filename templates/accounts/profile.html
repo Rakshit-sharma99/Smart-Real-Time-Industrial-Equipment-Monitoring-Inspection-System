@@ -1,15 +1,19 @@
 {% extends "base.html" %}
+{# Logged-in staff member's own profile page (accounts.views.profile). #}
 {% block content %}
+{# Shared Settings tab bar; highlights the active 'profile' tab. #}
 {% include "partials/settings_nav.html" %}
 <div class="row"><div class="col-lg-7 col-xl-6">
   <div class="card">
     <div class="card-header">My profile</div>
     <div class="card-body">
+      {# Read-only account identity and restaurant assignment (managed by a manager). #}
       <dl class="detail-list mb-3">
         <dt>Username</dt><dd>{{ user.username }}</dd>
         <dt>Role</dt><dd>{{ user_role_label }}</dd>
         <dt>Restaurant</dt><dd>{{ request.restaurant.name|default:"—" }}</dd>
       </dl>
+      {# Editable contact fields from ProfileForm (first_name, last_name, email, phone). #}
       <form method="post" novalidate>
         {% csrf_token %}
         {% include "partials/form_errors.html" %}
