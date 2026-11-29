@@ -50,13 +50,38 @@ It never runs inside a web request: it reads the cameras, runs the detector ever
 
 ### Demo accounts (`python manage.py seed_demo`, DEBUG only; `--reset` wipes and recreates)
 
-Restaurant **The Copper Fork**: 3 sections, 20 tables, a live floor, today's bookings, a week of history and one camera ("Main hall" = your first webcam, device 0, with zones for T1-T4; change the source under Settings > Cameras & AI). Password for all: `DEMO_PASSWORD` from `.env` (default `RestaurantSpy@2026`).
+Two restaurants, each built from its own CCTV video in `cctv/demo/` (6 four-seat tables each, T1–T3 at the back and T4–T6 at the front, left to right, and the 2 staff seen in the video). Nothing is invented: no past bookings, tasks or inspections. Every figure (live floor, tables seated, time guests stay, time to clear, peak hours, staffing plan, queue wait estimates) comes from what the cameras record as the videos play; `python manage.py seed_demo --clear-history` starts that record again from zero. Each restaurant's "Main hall" camera plays its video in a loop with one zone per table; start `run_cameras` and the cameras drive the live floors. Password for all: `DEMO_PASSWORD` from `.env` (default `RestaurantSpy@2026`).
 
-| Account | Role | Starts on |
+| Restaurant | Video | What happens in it |
 |---|---|---|
-| `manager_demo` | Manager | Manager dashboard |
-| `waiter_demo`, `waiter2_demo`, `waiter3_demo`, `waiter4_demo` | Waiters (each responsible for 5 tables; T11–T15 belong to `waiter3_demo`) | My tasks |
-| `reception_demo`, `reception2_demo` | Receptionists | Booking desk |
+| **The Copper Fork** | `restaurant_cctv.mp4` (43 s, real ceiling camera) | Opens empty before service; a couple sits at T3, a group of four at T4 |
+| **The Corner Kitchen** | `restaurant_6tables.mp4` (10 s, AI-generated) | Busy: guests leave dishes at T6 and T2, a waiter clears T2, T4 waits to be cleared, guests sit at T5 |
+
+| Account | Role | Restaurant · tables |
+|---|---|---|
+| `manager_demo` (Meera) | Manager | Runs **both**: switch between them at the top of the **Cameras** page (the whole app follows: floor, tasks, reports) |
+| `waiter_demo` (Wasim), `waiter2_demo` (Wren) | Waiters | Copper Fork · Wasim T1, T4, T5 · Wren T2, T3, T6 |
+| `reception_demo` (Riya), `reception2_demo` (Rohan) | Receptionists | Copper Fork |
+| `waiter3_demo` (Kabir), `waiter4_demo` (Kiran) | Waiters | Corner Kitchen · Kabir T1, T2, T4 · Kiran T3, T5, T6 |
+| `reception3_demo` (Neha) | Receptionist | Corner Kitchen |
+
+A manager runs more restaurants through *Also manages* on their staff profile (Django admin); the restaurant switcher appears only for managers with more than one.
+
+On Live CCTV a demo video plays in the browser at full frame rate. The worker analyses a recorded video once ahead (about a minute on a CPU, cached in `media/cctv_cache/`) and then publishes every table's state at the moment the video shows it. Live cameras show pictures several times a second and confirm changes over a few samples.
+
+**How the camera decides** (`cctv/analysis.py`, `cctv/timeline.py`):
+- Only **seated** people occupy a table. A person whose head is well above the table area (a waiter wiping or serving, someone walking past or just arriving) is counted as *standing*.
+- Guests who leave dishes make the table **Needs cleaning**; it becomes **Free** once someone has come and cleared it. Dishes don't vanish by themselves (a missed detection keeps the table dirty) and don't appear on a clean table nobody sat at (a napkin holder is not a cup).
+- A "seated" shorter than 2 s (someone bending over) is ignored.
+
+**Service alerts:**
+- **No waiter yet:** guests seated for `waiter_response_minutes` (default 5, in Settings) and the camera hasn't seen anyone standing at the table (or no staff check): the table's waiter and the managers are alerted once, the table card turns red ("No waiter yet") and the manager's *Needs you now* gets a one-tap **Call** button.
+- **Needs cleaning:** the table's waiter is alerted the moment guests leave dishes.
+- Urgent alerts beep, vibrate on phones and pop up in red on every open screen of the right person; with the tab in the background, a system notification appears where the browser allows it (HTTPS or localhost). Real push to a locked phone needs the app served over HTTPS and is not set up.
+
+**Door queue:** *+ Queue* on the Floor adds waiting parties. Each one is quoted the table that frees up first for its size, predicted from how long each group has been eating against how long groups usually stay here (median of the last 30 days) plus the usual reset time; *Seat at T3* appears as soon as it is free.
+
+**Staffing plan:** Reports show how busy each hour of each weekday is and, per weekday and shift (lunch / dinner), how many waiters the busiest hour needs at `tables_per_waiter` busy tables each (Settings).
 
 ## 3. The three roles
 

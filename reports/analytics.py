@@ -5,6 +5,7 @@ Every figure is labelled:
   MEASURED  counted or timed directly from recorded events (timestamps, counts)
   ESTIMATE  calculated from measured data with a stated assumption
 """
+import math
 from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta
@@ -15,7 +16,7 @@ from django.db.models import Count
 from django.utils import timezone
 
 from inspections.models import TableInspection
-from reservations.models import Reservation
+from reservations.models import Reservation, WaitlistEntry
 from tables.models import RestaurantTable, TableStatusHistory
 from tasks.models import WaiterTask
 
@@ -43,6 +44,9 @@ class OperationsReport:
     daily: list = field(default_factory=list)
     peak_hours: list = field(default_factory=list)  # [(hour, average occupied tables)], opening hours only
     capped_sittings: int = 0  # occupied stretches longer than the stale limit, counted only up to it
+    busy_grid: dict = field(default_factory=dict)       # {weekday: {hour: average occupied tables}}
+    busy_hours: list = field(default_factory=list)      # the opening hours, in order (grid columns)
+    staffing: list = field(default_factory=list)        # per weekday: waiters needed per shift
     inspections_by_source: list = field(default_factory=list)
 
 
@@ -85,6 +89,44 @@ def occupied_intervals(restaurant, start, end):
             intervals.append((occupied_since, min(end, timezone.now())))
     clipped = [(max(a, start), min(b, end)) for a, b in intervals]
     return [(a, b) for a, b in clipped if b > a]
+
+
+def clearing_times(restaurant, start, end):
+    """Minutes each table stood with dishes before it was ready again (left dirty -> ready), for
+    tables cleared in [start, end). From the same audit log, so camera-seen clearing counts."""
+    rows = (
+        TableStatusHistory.objects.filter(table__restaurant=restaurant, created_at__lt=end)
+        .order_by("table_id", "created_at", "id")
+        .values_list("table_id", "created_at", "to_status")
+    )
+    durations = []
+    for _table_id, events in groupby(rows, key=lambda row: row[0]):
+        dirty_since = None
+        for _, at, status in events:
+            if status == "VACANT_NEEDS_CLEARING" and dirty_since is None:
+                dirty_since = at
+            elif status == "READY" and dirty_since is not None:
+                if at >= start:
+                    durations.append(minutes_between(dirty_since, at))
+                dirty_since = None
+            elif status == "OCCUPIED":
+                dirty_since = None
+    return durations
+
+
+def tables_left_dirty(restaurant, start, end):
+    return TableStatusHistory.objects.filter(
+        table__restaurant=restaurant, to_status="VACANT_NEEDS_CLEARING", created_at__gte=start, created_at__lt=end
+    ).exclude(from_status="VACANT_NEEDS_CLEARING").count()
+
+
+def active_hours(restaurant, intervals):
+    """The opening hours, plus any other hour in which tables were recorded busy (a camera running
+    outside the configured hours still shows up), in clock order from opening time."""
+    hours = opening_hours_of_day(restaurant)
+    busy = {hour for hour, value in hourly_occupancy(intervals, 1) if value > 0}
+    extra = sorted(busy - set(hours), key=lambda h: (h - restaurant.opens_at.hour) % 24)
+    return sorted(hours + extra, key=lambda h: (h - restaurant.opens_at.hour) % 24)
 
 
 def opening_windows(restaurant, start, end):
@@ -143,6 +185,61 @@ def hourly_occupancy(intervals, days):
     return [(hour, round(minutes_per_hour[hour] / (60 * days), 2)) for hour in range(24)]
 
 
+WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+SHIFT_SPLIT_HOUR = 16  # lunch shift until 16:00, dinner shift after
+
+
+def busy_by_weekday(intervals, start_date, days, hours):
+    """
+    {weekday 0-6: {hour: average occupied tables}} for the opening hours: how busy each hour of each
+    weekday is, averaged over the weekdays in the period (two Fridays -> the mean of both).
+    """
+    minutes = defaultdict(float)  # (date, hour) -> occupied table-minutes
+    for begin, finish in intervals:
+        cursor, finish = timezone.localtime(begin), timezone.localtime(finish)
+        while cursor < finish:
+            next_hour = cursor.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1)
+            step_end = min(next_hour, finish)
+            minutes[(cursor.date(), cursor.hour)] += minutes_between(cursor, step_end)
+            cursor = step_end
+    occurrences = defaultdict(int)
+    for offset in range(days):
+        occurrences[(start_date + timedelta(days=offset)).weekday()] += 1
+    grid = {}
+    for weekday in range(7):
+        if not occurrences[weekday]:
+            continue
+        dates = [start_date + timedelta(days=o) for o in range(days) if (start_date + timedelta(days=o)).weekday() == weekday]
+        grid[weekday] = {hour: round(sum(minutes[(d, hour)] for d in dates) / (60 * len(dates)), 1) for hour in hours}
+    return grid
+
+
+def shifts_of(hours):
+    """Split the opening hours into a lunch and a dinner shift (one shift if the day doesn't cross 16:00)."""
+    lunch = [h for h in hours if h < SHIFT_SPLIT_HOUR and h >= 6]
+    dinner = [h for h in hours if h not in lunch]
+    if not lunch or not dinner:
+        return [("All day", hours)]
+    return [("Lunch", lunch), ("Dinner", dinner)]
+
+
+def staffing_plan(grid, hours, tables_per_waiter):
+    """
+    For every weekday and shift: the busiest hour, how many tables were busy then on average, and the
+    waiters needed so that nobody serves more than `tables_per_waiter` busy tables (at least one).
+    """
+    plan = []
+    for weekday, by_hour in sorted(grid.items()):
+        row = {"weekday": WEEKDAYS[weekday], "shifts": []}
+        for name, shift_hours in shifts_of(hours):
+            peak_hour = max(shift_hours, key=lambda h: by_hour.get(h, 0))
+            peak = by_hour.get(peak_hour, 0)
+            row["shifts"].append({"name": name, "peak_hour": peak_hour, "peak_tables": peak,
+                                  "waiters": max(1, math.ceil(peak / tables_per_waiter))})
+        plan.append(row)
+    return plan
+
+
 def operations_report(restaurant, start_date, end_date):
     days = (end_date - start_date).days + 1
     start, end = period_bounds(start_date, end_date)
@@ -156,8 +253,10 @@ def operations_report(restaurant, start_date, end_date):
     )
     inspections = TableInspection.objects.for_restaurant(restaurant).filter(created_at__gte=start, created_at__lt=end)
     active_tables = RestaurantTable.objects.filter(restaurant=restaurant, is_active=True).count()
-    raw, report.capped_sittings = cap_unverified(occupied_intervals(restaurant, start, end), restaurant.stale_after_minutes)
+    sittings = occupied_intervals(restaurant, start, end)
+    raw, report.capped_sittings = cap_unverified(sittings, restaurant.stale_after_minutes)
     intervals = within_opening_hours(raw, opening_windows(restaurant, start, end))
+    clearing = clearing_times(restaurant, start, end)
     occupied_minutes = sum(minutes_between(a, b) for a, b in intervals)
     open_minutes = days * restaurant.open_hours_per_day * 60
 
@@ -168,7 +267,12 @@ def operations_report(restaurant, start_date, end_date):
     utilization = occupied_minutes / (active_tables * open_minutes) * 100 if active_tables and open_minutes else None
 
     report.figures = [
-        Figure("Parties seated (tables served)", len(seated)),
+        Figure("Tables seated", len(sittings), note="every time a table filled, seen by the camera or set by staff"),
+        Figure("Average time guests stayed", average(minutes_between(a, b) for a, b in sittings), "min",
+               note="seated to leaving"),
+        Figure("Tables left with dishes", tables_left_dirty(restaurant, start, end), note="guests left, table needed clearing"),
+        Figure("Average time to clear a table", average(clearing), "min", note="left with dishes to ready again"),
+        Figure("Bookings seated", len(seated)),
         Figure("Guests seated", sum(r.party_size for r in seated)),
         Figure("Walk-ins", sum(1 for r in seated if r.source == Reservation.Source.WALK_IN)),
         Figure("Cancellations", bookings.filter(cancelled_at__gte=start, cancelled_at__lt=end).count()),
@@ -185,8 +289,21 @@ def operations_report(restaurant, start_date, end_date):
                note=f"occupied table-minutes within opening hours ÷ ({active_tables} tables × {restaurant.open_hours_per_day:g} "
                     f"opening hours/day); a sitting is counted for at most {restaurant.stale_after_minutes} min (stale limit)"),
     ]
-    by_hour = dict(hourly_occupancy(intervals, days))
-    report.peak_hours = [(hour, by_hour[hour]) for hour in opening_hours_of_day(restaurant)]
+    # Busy hours count every recorded sitting, also outside the configured opening hours.
+    by_hour = dict(hourly_occupancy(raw, days))
+    report.busy_hours = active_hours(restaurant, raw)
+    report.peak_hours = [(hour, by_hour[hour]) for hour in report.busy_hours]
+    report.busy_grid = busy_by_weekday(raw, start_date, days, report.busy_hours)
+    report.staffing = staffing_plan(report.busy_grid, report.busy_hours, restaurant.tables_per_waiter)
+    queue = WaitlistEntry.objects.filter(restaurant=restaurant, created_at__gte=start, created_at__lt=end)
+    walked_out = [e for e in queue if e.status == WaitlistEntry.Status.LEFT]
+    seated_from_queue = [e for e in queue if e.status == WaitlistEntry.Status.SEATED]
+    report.figures += [
+        Figure("Parties that queued at the door", len(queue)),
+        Figure("Parties that left the queue", len(walked_out), note="walked out before getting a table"),
+        Figure("Average wait at the door", average(e.waited_minutes for e in seated_from_queue), "min",
+               note="added to the queue to seated"),
+    ]
 
     by_waiter = defaultdict(list)
     for task in tasks:
@@ -210,6 +327,7 @@ def operations_report(restaurant, start_date, end_date):
         day_tasks = [t for t in tasks if day_start <= t.completed_at < day_end]
         report.daily.append({
             "date": day,
+            "sittings": sum(1 for a, _ in sittings if day_start <= a < day_end),
             "seated": sum(1 for r in seated if day_start <= r.seated_at < day_end),
             "guests": sum(r.party_size for r in seated if day_start <= r.seated_at < day_end),
             "tasks": len(day_tasks),

@@ -29,6 +29,15 @@ class Restaurant(models.Model):
     cleaning_deadline_minutes = models.PositiveSmallIntegerField(
         "Default cleaning deadline (minutes)", default=15, validators=[MinValueValidator(1), MaxValueValidator(240)]
     )
+    waiter_response_minutes = models.PositiveSmallIntegerField(
+        "Alert if no waiter has come to seated guests within (minutes)", default=5,
+        validators=[MinValueValidator(1), MaxValueValidator(60)],
+        help_text="The camera notices a waiter standing at the table; a waiter's check on the table counts too.",
+    )
+    tables_per_waiter = models.PositiveSmallIntegerField(
+        "Busy tables one waiter can serve well", default=4, validators=[MinValueValidator(1), MaxValueValidator(20)],
+        help_text="Used by the weekly staffing plan in Reports.",
+    )
     stale_after_minutes = models.PositiveSmallIntegerField(
         "Flag a table as stale after (minutes)", default=240, validators=[MinValueValidator(30), MaxValueValidator(1440)],
         help_text="A table that has been seated or waiting for cleaning this long is shown as 'Stale – please verify'.",
@@ -155,6 +164,9 @@ class RestaurantTable(models.Model):
     # When the current sitting / the current mess started. Drive the timers on the floor.
     occupied_since = models.DateTimeField(null=True, blank=True)
     dirty_since = models.DateTimeField(null=True, blank=True)
+    # Has a waiter come to the current guests yet? (camera: a person standing at the table; or a staff check)
+    served_at = models.DateTimeField(null=True, blank=True)
+    waiter_alert_at = models.DateTimeField(null=True, blank=True)  # "no waiter yet" alert sent for this sitting
     status_updated_at = models.DateTimeField(default=timezone.now)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)

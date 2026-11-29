@@ -96,9 +96,73 @@ def with_status(tables, now=None):
         table.cleaning_now = table.status == TableStatus.CLEANING_IN_PROGRESS
         table.timer = table_timer(table, table.status, now)
         table.is_stale = bool(table.timer and table.timer["level"] == "stale")
-        # Red means "act now": seated too long, cleaning overdue, or nobody has confirmed it.
-        table.over_limit = bool(table.timer and table.timer["level"] in ("late", "stale"))
+        # Seated guests no waiter has come to yet, and whether they have waited past the limit.
+        table.awaiting_waiter = bool(table.status == TableStatus.OCCUPIED and table.occupied_since
+                                     and table.served_at is None)
+        table.waiter_late = bool(table.awaiting_waiter and now - table.occupied_since
+                                 >= timedelta(minutes=table.restaurant.waiter_response_minutes))
+        # Red means "act now": seated too long, cleaning overdue, nobody has confirmed it, or no waiter yet.
+        table.over_limit = bool(table.timer and table.timer["level"] in ("late", "stale")) or table.waiter_late
     return result
+
+
+# --- Has a waiter come to the guests? ---------------------------------------------------------------
+
+
+def mark_served(table, *, when=None):
+    """A waiter has come to the current guests (seen by the camera, or a staff check). Once per sitting."""
+    when = when or timezone.now()
+    updated = RestaurantTable.objects.filter(
+        pk=table.pk, is_occupied=True, served_at__isnull=True, occupied_since__isnull=False,
+    ).update(served_at=when)
+    if updated:
+        table.served_at = when
+        realtime.publish("table.changed", restaurant_id=table.restaurant_id, topics=["tables"], everyone=True,
+                         data={"table": table.label, "served": True})
+    return bool(updated)
+
+
+def call_waiter(table, *, user):
+    """A manager asks the table's waiter to go to the guests now."""
+    waited = ""
+    if table.is_occupied and table.occupied_since:
+        waited = f" (seated {int((timezone.now() - table.occupied_since).total_seconds() // 60)} min)"
+    return notifications.notify(
+        [table.assigned_waiter], restaurant=table.restaurant, kind=Notification.Kind.WAITER_NEEDED,
+        title=f"Go to {table.label} now{waited}",
+        message=f"{user.get_full_name() or user.username} asked you to check on the guests at {table.label}.",
+        link=reverse("tasks:waiter_home"),
+    )
+
+
+def notify_waiting_guests(restaurant, now=None):
+    """
+    Guests seated for `waiter_response_minutes` and no waiter has come yet: alert the table's waiter
+    (or the managers when the table has none) once per sitting, before the guests get frustrated.
+    Run by the periodic checks (dashboards, camera frames, `check_overdue_tasks`). Returns how many.
+    """
+    now = now or timezone.now()
+    limit = now - timedelta(minutes=restaurant.waiter_response_minutes)
+    waiting = (RestaurantTable.objects.filter(
+        restaurant=restaurant, is_active=True, is_occupied=True, served_at__isnull=True,
+        waiter_alert_at__isnull=True, occupied_since__lte=limit,
+    ).select_related("assigned_waiter", "restaurant"))
+    count = 0
+    for table in waiting:
+        if not RestaurantTable.objects.filter(pk=table.pk, waiter_alert_at__isnull=True).update(waiter_alert_at=now):
+            continue  # another process sent it
+        minutes = int((now - table.occupied_since).total_seconds() // 60)
+        recipients = [table.assigned_waiter] if table.assigned_waiter else []
+        recipients += list(notifications.staff_with_roles(restaurant, Role.MANAGER))
+        notifications.notify(
+            recipients, restaurant=restaurant, kind=Notification.Kind.WAITER_NEEDED,
+            title=f"{table.label}: guests waiting {minutes} min for a waiter",
+            message=(f"{table.assigned_waiter.get_full_name() or table.assigned_waiter.username}, please go to "
+                     f"{table.label} now." if table.assigned_waiter else f"{table.label} has no waiter assigned."),
+            link=reverse("tables:detail", args=[table.pk]),
+        )
+        count += 1
+    return count
 
 
 DIRTY_STATUSES = (*NEEDS_CLEANING_STATUSES, TableStatus.CLEANING_IN_PROGRESS)
@@ -189,8 +253,10 @@ def change_table_state(table, *, source, user=None, note="", is_occupied=None, c
             # Timers: a new sitting starts when guests sit down, a new mess when a clean table gets dirty.
             if not table.is_occupied:
                 table.occupied_since = None
+                table.served_at = table.waiter_alert_at = None
             elif table.occupied_since is None:
                 table.occupied_since = now
+                table.served_at = table.waiter_alert_at = None  # new guests: nobody has served them yet
             # The dirty timer runs only while the table is empty and not clean (it starts when guests leave).
             if table.cleanliness == Cleanliness.CLEAN or table.is_occupied:
                 table.dirty_since = None

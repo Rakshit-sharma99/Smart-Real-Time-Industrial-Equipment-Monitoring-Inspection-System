@@ -5,6 +5,7 @@
   <div><h2>{{ request.restaurant.name }}</h2></div>
   <div class="page-actions">
     <button class="btn btn-primary" type="button" data-bs-toggle="offcanvas" data-bs-target="#walkInDrawer" aria-controls="walkInDrawer"><i class="bi bi-plus-lg" aria-hidden="true"></i> Walk-in</button>
+    <button class="btn btn-outline-secondary" type="button" data-bs-toggle="offcanvas" data-bs-target="#queueDrawer" aria-controls="queueDrawer"><i class="bi bi-people" aria-hidden="true"></i> Queue</button>
     <button class="btn btn-outline-secondary" type="button" data-bs-toggle="offcanvas" data-bs-target="#bookingDrawer" aria-controls="bookingDrawer"><i class="bi bi-plus-lg" aria-hidden="true"></i> Booking</button>
     <a class="btn btn-outline-secondary" href="{% url 'reservations:list' %}"><i class="bi bi-calendar-event" aria-hidden="true"></i> All bookings</a>
   </div>

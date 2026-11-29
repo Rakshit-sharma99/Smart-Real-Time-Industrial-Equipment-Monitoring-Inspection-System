@@ -16,6 +16,9 @@ class StaffProfile(models.Model):
         "tables.Restaurant", on_delete=models.PROTECT, null=True, blank=True, related_name="staff"
     )
     role = models.CharField(max_length=20, choices=Role.choices, default=Role.WAITER)
+    # A manager (owner) can run more restaurants: they switch between them on the Cameras page.
+    other_restaurants = models.ManyToManyField("tables.Restaurant", blank=True, related_name="+",
+                                               verbose_name="Also manages")
     phone = models.CharField(max_length=20, blank=True)
 
     class Meta:

@@ -9,6 +9,7 @@ urlpatterns = [
     path("camera/<int:pk>/", views.console, name="console_camera"),
     path("camera/<int:pk>/state/", views.console_state, name="state"),
     path("camera/<int:pk>/frame.jpg", views.frame, name="frame"),
+    path("camera/<int:pk>/video/", views.video, name="video"),
     path("camera/<int:pk>/zones/", views.zones, name="zones"),
     path("camera/<int:pk>/zones/save/", views.save_zones, name="save_zones"),
     path("camera/<int:pk>/auto-detect/", views.auto_detect_zones, name="auto_detect"),

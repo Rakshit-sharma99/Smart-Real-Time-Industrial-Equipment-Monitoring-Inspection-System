@@ -155,10 +155,10 @@ def build_operations_pdf(restaurant, report, compress=True):
         story.append(Paragraph("No tasks completed in this period.", BODY))
 
     story.append(Paragraph("Daily summary", H2))
-    rows = [["Date", "Parties", "Guests", "Tasks done", "Avg cleaning (min)", "Inspections", "Cancelled"]]
-    rows += [[f"{d['date']:%a %d %b}", d["seated"], d["guests"], d["tasks"], fmt(d["avg_cleaning"]),
+    rows = [["Date", "Tables seated", "Bookings", "Guests", "Tasks done", "Avg cleaning (min)", "Inspections", "Cancelled"]]
+    rows += [[f"{d['date']:%a %d %b}", d["sittings"], d["seated"], d["guests"], d["tasks"], fmt(d["avg_cleaning"]),
               d["inspections"], d["cancelled"]] for d in report.daily]
-    story.append(grid(rows, [30 * mm, 20 * mm, 20 * mm, 22 * mm, 32 * mm, 26 * mm, 24 * mm]))
+    story.append(grid(rows, [26 * mm, 22 * mm, 18 * mm, 16 * mm, 20 * mm, 30 * mm, 22 * mm, 20 * mm]))
 
     story.append(Paragraph("Peak occupancy (estimate: average occupied tables per hour of day)", H2))
     busy = [(hour, value) for hour, value in report.peak_hours if value > 0]

@@ -60,13 +60,13 @@ class AnalysisTests(TestCase):
     def test_detections_are_assigned_to_the_zone_they_fall_in(self):
         zones = [(1, SQUARE), (2, [[0.6, 0.6], [0.9, 0.6], [0.9, 0.9], [0.6, 0.9]])]
         detections = [
-            Detection("person", (20, 10, 60, 90), 0.9),      # anchor (40, 70) in a 200x200 frame -> zone 1
+            Detection("person", (20, 18, 60, 90), 0.9),      # seated; anchor (40, 72) in a 200x200 frame -> zone 1
             Detection("dishes", (140, 140, 160, 160), 0.8),  # centre (150, 150) -> zone 2
             Detection("person", (100, 180, 120, 199), 0.7),  # outside every zone
         ]
         result = assign_to_zones(detections, zones, 200, 200)
-        self.assertEqual(result[1], {"people": 1, "dishes": 0, "confidence": 0.9})
-        self.assertEqual(result[2], {"people": 0, "dishes": 1, "confidence": 0.8})
+        self.assertEqual(result[1], {"people": 1, "standing": 0, "dishes": 0, "confidence": 0.9})
+        self.assertEqual(result[2], {"people": 0, "standing": 0, "dishes": 1, "confidence": 0.8})
 
     def test_tracker_needs_consecutive_agreement(self):
         tracker = ZoneTracker(required=3)
@@ -320,6 +320,165 @@ class WorkerApiTests(CameraCase):
         self.assertEqual(res["room_capacity"], 24)
         self.assertEqual(res["detected_tables"], 6)
 
+    def test_preview_updates_the_picture_without_touching_tables(self):
+        url = f"/api/v1/cameras/{self.camera.pk}/preview/"
+        payload = {"frame_jpeg": jpeg_base64(), "width": 64, "height": 48}
+        self.assertEqual(self.post(url, payload, token=None).status_code, 401)
+        self.assertEqual(self.post(url, payload).status_code, 201)
+        self.assertIsNotNone(services.latest_frame(self.camera))
+        self.camera.refresh_from_db()
+        self.assertEqual(self.camera.live_status, Camera.Status.ONLINE)
+        self.assertEqual(TableInspection.objects.count(), 0)
+        payload["frame_jpeg"] = base64.b64encode(b"not an image").decode()
+        self.assertEqual(self.post(url, payload).status_code, 400)
+
+
+@override_settings(DETECTION_API_TOKEN="cam-token")
+class DemoVideoAndAlertTests(CameraCase):
+    def post_change(self, occupied, dishes, **extra):
+        payload = {"frame_jpeg": jpeg_base64(), "width": 64, "height": 48, "detector": "YOLO", "detects_dishes": True,
+                   "changes": [{"zone": self.zone.pk, "occupied": occupied, "dishes": dishes, "confidence": 0.8}], **extra}
+        return self.client.post(f"/api/v1/cameras/{self.camera.pk}/frame/", json.dumps(payload),
+                                content_type="application/json", HTTP_AUTHORIZATION="Token cam-token")
+
+    def test_dirty_table_alerts_the_waiter_once_and_camera_checks_do_not_ping_managers(self):
+        from notifications.models import Notification
+
+        RestaurantTable.objects.filter(pk=self.table.pk).update(assigned_waiter=self.waiter)
+        self.post_change(True, True)
+        for _ in range(3):  # the camera keeps confirming the same mess
+            self.post_change(False, True)
+        self.assertEqual(Notification.objects.filter(recipient=self.waiter, title__endswith="needs clearing").count(), 1)
+        # Managers hear once that the table needs cleaning, but not about every camera check.
+        manager_titles = list(Notification.objects.filter(recipient=self.manager).values_list("title", flat=True))
+        self.assertEqual(manager_titles, ["T12 needs cleaning"])
+
+    def test_demo_file_is_played_by_the_console_in_step_with_the_worker(self):
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as folder:
+            clip = Path(folder) / "demo.mp4"
+            clip.write_bytes(b"\x00\x00\x00\x18ftypmp42")
+            Camera.objects.filter(pk=self.camera.pk).update(source_type=Camera.SourceType.FILE, source=str(clip))
+            self.post_change(False, None, video_started_at=1000.0, video_duration=10.0)
+            self.client.force_login(self.manager)
+            state = self.client.get(reverse("cctv:state", args=[self.camera.pk])).json()
+            self.assertEqual(state["video"]["started_at"], 1000.0)
+            self.assertEqual(state["video"]["duration"], 10.0)
+            response = self.client.get(state["video"]["url"])
+            self.assertEqual(response["Content-Type"], "video/mp4")
+            self.assertEqual(b"".join(response.streaming_content)[4:8], b"ftyp")
+            response.close()
+            self.client.force_login(self.waiter)
+            self.assertEqual(self.client.get(state["video"]["url"]).status_code, 403)
+
+    def test_live_cameras_have_no_video(self):
+        self.post_change(False, None)
+        self.client.force_login(self.manager)
+        self.assertIsNone(self.client.get(reverse("cctv:state", args=[self.camera.pk])).json()["video"])
+        self.assertEqual(self.client.get(reverse("cctv:video", args=[self.camera.pk])).status_code, 404)
+
+
+class RepeatAlertTests(CameraCase):
+    def test_a_table_flipping_back_and_forth_alerts_once_until_read(self):
+        from notifications import services as notifications
+        from notifications.models import Notification
+
+        kwargs = dict(restaurant=self.restaurant, kind=Notification.Kind.CLEANING_NEEDED, title="T12 needs cleaning")
+        for _ in range(3):
+            notifications.notify([self.manager], **kwargs)
+        self.assertEqual(Notification.objects.filter(recipient=self.manager).count(), 1)
+        notifications.mark_read(self.manager)
+        notifications.notify([self.manager], **kwargs)  # read it, then it happens again: a new alert
+        self.assertEqual(Notification.objects.filter(recipient=self.manager).count(), 2)
+        # Other kinds (a manager's reminder, a task) are never held back.
+        for _ in range(2):
+            notifications.notify([self.waiter], restaurant=self.restaurant, kind=Notification.Kind.TASK_ASSIGNED,
+                                 title="Reminder: T12")
+        self.assertEqual(Notification.objects.filter(recipient=self.waiter).count(), 2)
+
+
+class DetectionRulesTests(TestCase):
+    """Standing people are not guests; dishes do not vanish unless someone was at the table."""
+
+    ZONE = [[0.0, 0.4], [1.0, 0.4], [1.0, 1.0], [0.0, 1.0]]  # rows 40-100 of a 100 x 100 frame (60 px high)
+
+    def test_a_standing_person_does_not_occupy_the_table(self):
+        seated = Detection(PERSON, (10, 36, 40, 90), 0.9)     # head 4 px above the zone: sitting at the table
+        standing = Detection(PERSON, (50, 5, 70, 95), 0.9)    # head 35 px above: a waiter or a passer-by
+        counts = assign_to_zones([seated, standing], [(1, self.ZONE)], 100, 100)[1]
+        self.assertEqual((counts["people"], counts["standing"]), (1, 1))
+        counts = assign_to_zones([standing], [(1, self.ZONE)], 100, 100)[1]
+        self.assertEqual((counts["people"], counts["standing"]), (0, 1))
+
+    def test_live_tracker_ignores_dishes_on_a_table_nobody_used(self):
+        tracker = ZoneTracker(required=1)
+        tracker.observe(False, False, someone_present=False)
+        self.assertIsNone(tracker.observe(False, True, someone_present=False))  # napkin holder
+        tracker.observe(True, True, someone_present=True)
+        self.assertEqual(tracker.observe(False, True, someone_present=False), {"occupied": False, "dishes": True})
+
+    def test_live_tracker_keeps_dishes_nobody_cleared(self):
+        tracker = ZoneTracker(required=1)
+        self.assertEqual(tracker.observe(True, True, someone_present=True), {"occupied": True, "dishes": True})
+        self.assertEqual(tracker.observe(False, True, someone_present=False), {"occupied": False, "dishes": True})
+        # The detector loses the plates, but nobody came to the table since the guests left: still dirty.
+        self.assertIsNone(tracker.observe(False, False, someone_present=False))
+        # A waiter comes and clears it: now they are really gone.
+        self.assertIsNone(tracker.observe(False, True, someone_present=True))
+        self.assertEqual(tracker.observe(False, False, someone_present=False), {"occupied": False, "dishes": False})
+
+    def test_recorded_video_states_follow_the_video(self):
+        from . import timeline
+
+        def sample(people=0, standing=0, dishes=0):
+            return {1: {"people": people, "standing": standing, "dishes": dishes, "confidence": 0.9}}
+
+        # guests eating -> guests leave plates -> detector misses the plates (nobody there) -> waiter clears
+        # -> someone bends over the clean table for a second -> a napkin holder is mistaken for a cup
+        series = ([sample(people=2, dishes=2)] * 12 + [sample(dishes=2)] * 8 + [sample()] * 20
+                  + [sample(standing=1, dishes=1)] * 6 + [sample()] * 10
+                  + [sample(people=1)] * 4 + [sample()] * 6 + [sample(dishes=1)] * 6 + [sample()] * 6)
+        states = [state for state, _ in timeline.zone_states(series, 1)]
+        words = ["seated" if s["occupied"] else "dirty" if s["dishes"] else "free" for s in states]
+        self.assertEqual(words[6], "seated")
+        self.assertEqual(words[16], "dirty")
+        self.assertEqual(words[29], "dirty")   # missed plates: nobody cleared them
+        self.assertEqual(words[50], "free")    # cleared by the waiter
+        self.assertEqual(words[58], "free")    # a 1-second "seated" is not guests
+        self.assertEqual(words[69], "free")    # nobody ate here, so it's no dish
+
+
+class FilePlaybackTests(TestCase):
+    """A demo video plays at normal speed by the clock, instead of one frame per detection."""
+
+    def test_file_frames_follow_the_clock_and_loop(self):
+        import tempfile
+        from pathlib import Path
+
+        import cv2
+
+        from .management.commands.run_cameras import CameraRunner
+
+        with tempfile.TemporaryDirectory() as folder:
+            path = str(Path(folder) / "clip.avi")
+            writer = cv2.VideoWriter(path, cv2.VideoWriter_fourcc(*"MJPG"), 10, (32, 24))
+            for i in range(20):  # 2 s at 10 fps; frame i has brightness i * 10
+                writer.write(numpy.full((24, 32, 3), i * 10, dtype=numpy.uint8))
+            writer.release()
+
+            camera = Camera(name="Demo", source_type=Camera.SourceType.FILE, source=path)
+            runner = CameraRunner(camera, detector=None, client=None, log=lambda text: None)
+            self.assertTrue(runner.open())
+            start = runner.file_started_at
+            brightness = lambda t: round(float(runner.read_frame(start + t).mean()) / 10)  # noqa: E731
+            self.assertEqual(brightness(0), 0)
+            self.assertEqual(brightness(0.95), 9)   # ~1 s later: frame 9, not frame 1
+            self.assertEqual(brightness(1.55), 15)
+            self.assertEqual(brightness(2.35), 3)   # looped back to the start
+            runner.close()
+
 
 class ConsoleAndZoneTests(CameraCase):
     def test_console_for_manager_only(self):
@@ -366,6 +525,32 @@ class ConsoleAndZoneTests(CameraCase):
         self.assertFalse(Camera.objects.filter(pk=camera.pk).exists())
         self.client.force_login(self.waiter)
         self.assertEqual(self.client.get(reverse("cctv:camera_list")).status_code, 403)
+
+    def test_auto_calibrate_keeps_numbers_merges_duplicates_and_covers_chairs(self):
+        second = make_table(self.restaurant, 99)
+        # Existing zones: this table on the right, the other on the left.
+        TableZone.objects.filter(pk=self.zone.pk).update(points=[[0.6, 0.2], [0.9, 0.2], [0.9, 0.6], [0.6, 0.6]])
+        TableZone.objects.create(camera=self.camera, table=second, points=[[0.1, 0.2], [0.4, 0.2], [0.4, 0.6], [0.1, 0.6]])
+        self.table.capacity = 4
+        self.table.save()
+
+        class MockDetector:
+            def detect_scene(self, frame, min_confidence=0.5):
+                left = Detection(TABLE, (30, 60, 70, 100), 0.9, polygon=[(30, 60), (70, 60), (70, 100), (30, 100)])
+                right = Detection(TABLE, (130, 60, 170, 100), 0.9, polygon=[(130, 60), (170, 60), (170, 100), (130, 100)])
+                right_again = Detection(TABLE, (135, 65, 165, 95), 0.6, polygon=[(135, 65), (165, 65), (165, 95), (135, 95)])
+                chair = Detection(CHAIR, (140, 100, 160, 125), 0.8)  # in front of the right table
+                return SceneDetections(tables=[right_again, left, right], chairs=[chair])
+
+        frame = numpy.zeros((200, 200, 3), dtype=numpy.uint8)
+        summary = services.auto_calibrate_zones(self.camera, frame=frame, detector=MockDetector())
+        self.assertEqual(summary["zones_created"], 2)
+        right_zone = TableZone.objects.get(camera=self.camera, table=self.table).points
+        self.assertGreater(right_zone[0][0], 0.5)          # still the right-hand table
+        self.assertGreaterEqual(right_zone[2][1], 0.625)    # reaches down over the chair
+        self.assertLess(TableZone.objects.get(camera=self.camera, table=second).points[0][0], 0.5)
+        self.table.refresh_from_db()
+        self.assertEqual(self.table.capacity, 4)            # one visible chair does not shrink a 4-seat table
 
     def test_auto_calibrate_zones_and_view(self):
         self.client.force_login(self.manager)

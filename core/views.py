@@ -98,3 +98,24 @@ def server_error(request):
     # Rendered without context processors: if something is broken we don't
     # want the error page itself to fail.
     return HttpResponseServerError(loader.get_template("500.html").render())
+
+
+@manager_required
+def switch_restaurant(request):
+    """A manager who runs several restaurants switches the whole app (floor, cameras, reports) to another."""
+    if request.method != "POST":
+        return redirect("cctv:console")
+    from django.utils.http import url_has_allowed_host_and_scheme
+
+    from .permissions import SESSION_RESTAURANT, restaurants_for
+
+    wanted = request.POST.get("restaurant", "")
+    restaurant = next((r for r in restaurants_for(request.user) if str(r.pk) == wanted), None)
+    if restaurant is None:
+        raise PermissionDenied("You don't manage that restaurant.")
+    request.session[SESSION_RESTAURANT] = restaurant.pk
+    messages.success(request, f"Switched to {restaurant.name}.")
+    target = request.POST.get("next", "")
+    if not url_has_allowed_host_and_scheme(target, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
+        target = "cctv:console"
+    return redirect(target)

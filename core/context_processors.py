@@ -26,6 +26,10 @@ def app_context(request):
         context["unread_notifications"] = inbox.filter(is_read=False).count()
         context["latest_notifications"] = inbox[:8]
     restaurant = getattr(request, "restaurant", None)
+    if role == Role.MANAGER and user is not None:
+        from .permissions import restaurants_for
+        mine = restaurants_for(user)
+        context["switchable_restaurants"] = mine if len(mine) > 1 else []
     if role == Role.MANAGER and restaurant is not None:
         from cctv.models import Camera
         context["offline_cameras"] = [c.name for c in Camera.objects.filter(restaurant=restaurant, is_active=True)

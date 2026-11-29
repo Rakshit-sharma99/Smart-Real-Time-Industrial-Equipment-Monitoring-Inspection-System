@@ -359,13 +359,29 @@ a.kpi-tile:hover { border-color: #cfcfca; color: var(--rs-text); }
 .cctv-status.st-demo { color: #b45309; border-color: #fde68a; background: #fffbeb; }
 .cctv-status.st-offline { color: #b91c1c; border-color: #fecaca; background: #fef2f2; }
 .cctv-stage { position: relative; width: 100%; background: #0f1215; border-radius: 10px; overflow: hidden; min-height: 240px; aspect-ratio: 16 / 9; }
-.cctv-stage img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; display: block; }
+.cctv-stage img, .cctv-stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; display: block; }
 .cctv-stage.editor { cursor: crosshair; }
 .cctv-overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .cctv-overlay .zone-shape { fill: rgba(15, 118, 110, 0.15); stroke: #2dd4bf; stroke-width: 4; vector-effect: non-scaling-stroke; }
 .cctv-overlay .zone-drawing { fill: none; stroke: #facc15; stroke-width: 4; stroke-dasharray: 8 6; vector-effect: non-scaling-stroke; }
 .cctv-overlay .zone-dot { fill: #facc15; }
 .cctv-labels { position: absolute; inset: 0; pointer-events: none; }
+/* Overlay on the video: thin outlines and one small chip per table; details live in the side list. */
+.cctv-overlay .zone { fill-opacity: 0.06; stroke-width: 2; stroke-opacity: 0.9; transition: fill 0.3s, stroke 0.3s; }
+.cctv-overlay .zone.st-dirty { fill-opacity: 0.12; }
+.cctv-chip { position: absolute; margin: 6px 0 0 6px; display: inline-flex; align-items: center; gap: 6px; padding: 2px 9px 2px 7px;
+  border-radius: 999px; background: rgba(255, 255, 255, 0.92); color: #1c1917; font-size: 0.72rem; line-height: 1.5;
+  white-space: nowrap; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25); backdrop-filter: blur(4px); transition: background 0.3s; }
+.cctv-chip strong { font-weight: 700; }
+.cctv-chip .dot { width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
+.cctv-chip.st-free .dot { color: #16a34a; } .cctv-chip.st-seated .dot { color: #2563eb; }
+.cctv-chip.st-dirty .dot { color: #ea580c; } .cctv-chip.st-off .dot { color: #78716c; }
+.cctv-chip.st-dirty { background: #fff4ea; color: #9a3412; }
+.cctv-stage.labels-off .cctv-overlay, .cctv-stage.labels-off .cctv-labels { opacity: 0; }
+.cctv-overlay, .cctv-labels { transition: opacity 0.2s; }
+#cctvLabelsToggle[aria-pressed="false"] { opacity: 0.6; }
+.cctv-live-counts:empty { display: none; }
+@media (max-width: 575.98px) { .cctv-chip { font-size: 0.62rem; padding: 1px 6px 1px 5px; margin: 3px 0 0 3px; } .cctv-chip span:not(.dot) { display: none; } }
 .cctv-label { position: absolute; margin: 4px 0 0 6px; background: rgba(15, 18, 21, 0.85); color: #fff; border-left: 4px solid #fff; padding: 3px 8px; font-size: 0.75rem; line-height: 1.3; border-radius: 4px; white-space: nowrap; display: flex; gap: 8px; align-items: baseline; }
 .cctv-label span { color: #d1d5db; }
 .cctv-label.zone-tag { pointer-events: auto; cursor: pointer; border: 0; border-left: 4px solid #2dd4bf; }
@@ -425,6 +441,7 @@ a.table-tile:hover { color: var(--rs-text); transform: translateY(-1px); box-sha
 .tile-waiter { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tile-waiter.no-waiter { color: #b91c1c; font-weight: 600; }
 .tile-verify { font-size: 0.75rem; font-weight: 700; color: #fff; background: #dc2626; border-radius: 999px; padding: 1px 8px; }
+.tile-alert { display: inline-flex; align-items: center; gap: 4px; font-size: 0.75rem; font-weight: 700; color: #b91c1c; }
 .tile-spinner { width: 12px; height: 12px; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: tile-spin 0.9s linear infinite; }
 @keyframes tile-spin { to { transform: rotate(360deg); } }
 .table-tile.over-limit { box-shadow: 0 0 0 2px #dc2626; animation: tile-pulse 2s ease-in-out infinite; }
@@ -462,6 +479,8 @@ a.table-tile:hover { color: var(--rs-text); transform: translateY(-1px); box-sha
 .todo-dot { flex: 0 0 10px; width: 10px; height: 10px; border-radius: 50%; background: #a8a29e; }
 .todo-item.tone-danger .todo-dot { background: #dc2626; box-shadow: 0 0 0 4px rgba(220, 38, 38, 0.15); }
 .todo-item.tone-warning .todo-dot { background: var(--st-clearing); }
+.todo-item.tone-success .todo-dot { background: #16a34a; box-shadow: 0 0 0 4px rgba(22, 163, 74, 0.15); }
+.queue-item .todo-actions { display: flex; gap: 6px; }
 .todo-main { flex: 1; min-width: 0; }
 .todo-what { font-weight: 600; }
 .todo-what a { color: var(--rs-text); font-weight: 800; text-decoration: none; }
@@ -536,3 +555,16 @@ a.table-tile:hover { color: var(--rs-text); transform: translateY(-1px); box-sha
 .check-more { max-width: 560px; margin-top: 24px; background: var(--rs-surface); border-radius: 14px; box-shadow: var(--rs-shadow); padding: 14px 16px; }
 .check-more summary { font-weight: 600; cursor: pointer; }
 .zone-count.neutral { background: #e7e5e4; color: var(--rs-text); }
+
+/* Reports: busy hours by weekday (darker = busier) */
+.busy-grid td, .busy-grid th { font-size: 0.75rem; padding: 4px 6px; }
+.busy-grid td.busy-1 { background: #ccfbf1; } .busy-grid td.busy-2 { background: #5eead4; }
+.busy-grid td.busy-3 { background: #14b8a6; color: #fff; } .busy-grid td.busy-4 { background: #0f766e; color: #fff; font-weight: 700; }
+
+/* Cameras page: switch between the restaurants a manager runs */
+.restaurant-switch { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 16px; }
+.restaurant-switch-label { font-size: 0.75rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--rs-muted); }
+.restaurant-switch-options { display: inline-flex; padding: 4px; gap: 4px; background: #ecebe7; border-radius: 12px; flex-wrap: wrap; }
+.restaurant-option { border: 0; background: transparent; padding: 6px 14px; border-radius: 9px; font-weight: 600; font-size: 0.875rem; color: #44403c; }
+.restaurant-option:hover { background: rgba(255, 255, 255, 0.6); }
+.restaurant-option.active { background: #fff; color: #0f766e; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }

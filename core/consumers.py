@@ -41,5 +41,5 @@ class LiveConsumer(AsyncJsonWebsocketConsumer):
 
     @database_sync_to_async
     def staff_details(self, user):
-        restaurant = get_restaurant(user)
+        restaurant = get_restaurant(user, self.scope.get("session"))
         return get_role(user), restaurant.pk if restaurant else None

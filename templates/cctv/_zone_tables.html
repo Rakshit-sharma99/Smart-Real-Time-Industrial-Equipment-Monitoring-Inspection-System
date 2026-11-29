@@ -7,6 +7,7 @@
       {% if t.assigned_waiter %}
       <div class="small text-body-secondary"><i class="bi bi-person-badge" aria-hidden="true"></i> {{ t.assigned_waiter|person_short }}</div>
       {% endif %}
+      <div class="small text-body-secondary cctv-live-counts" data-live-counts="{{ t.label }}"></div>
     </div>
     {% include "partials/status_badge.html" with status=t.status label=t.status_label %}
   </li>

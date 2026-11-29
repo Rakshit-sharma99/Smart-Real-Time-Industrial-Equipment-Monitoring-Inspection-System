@@ -114,3 +114,40 @@ class ReservationHistory(models.Model):
 
     def __str__(self):
         return f"{self.reservation.reference}: {self.from_status or '-'} -> {self.to_status}"
+
+
+class WaitlistEntry(models.Model):
+    """A party waiting at the door for a table (no booking). The Floor predicts which table frees up first."""
+
+    class Status(models.TextChoices):
+        WAITING = "WAITING", "Waiting"
+        SEATED = "SEATED", "Seated"
+        LEFT = "LEFT", "Left"
+
+    restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="waitlist")
+    customer_name = models.CharField(max_length=100, blank=True)
+    party_size = models.PositiveSmallIntegerField(validators=[MinValueValidator(1)])
+    phone = models.CharField(max_length=20, blank=True, validators=[phone_validator])
+    status = models.CharField(max_length=10, choices=Status.choices, default=Status.WAITING)
+    quoted_minutes = models.PositiveSmallIntegerField(null=True, blank=True, help_text="Wait quoted when added.")
+    table = models.ForeignKey(RestaurantTable, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    reservation = models.ForeignKey(Reservation, on_delete=models.SET_NULL, null=True, blank=True, related_name="+")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, related_name="+")
+    created_at = models.DateTimeField(default=timezone.now)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ["created_at", "id"]
+        indexes = [models.Index(fields=["restaurant", "status", "created_at"], name="waitlist_queue")]
+
+    def __str__(self):
+        return f"{self.name} ({self.party_size})"
+
+    @property
+    def name(self):
+        return self.customer_name or "Walk-in"
+
+    @property
+    def waited_minutes(self):
+        end = self.finished_at or timezone.now()
+        return int((end - self.created_at).total_seconds() // 60)

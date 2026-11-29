@@ -67,6 +67,13 @@ class WalkInForm(BootstrapFormMixin, forms.Form):
             ]
 
 
+class WaitlistForm(BootstrapFormMixin, forms.Form):
+    guests = forms.IntegerField(min_value=1, max_value=30, initial=2)
+    customer_name = forms.CharField(max_length=100, required=False, label="Name (optional)")
+    phone = forms.CharField(max_length=20, required=False, label="Phone (optional)",
+                            validators=[phone_validator])
+
+
 class ReservationFilterForm(BootstrapFormMixin, forms.Form):
     STATUS_CHOICES = [("upcoming", "Upcoming & seated"), ("all", "All statuses"), *Reservation.Status.choices]
 

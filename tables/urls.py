@@ -14,6 +14,7 @@ urlpatterns = [
     path("<int:pk>/live/", views.table_status_fragment, name="status_fragment"),
     path("<int:pk>/edit/", views.table_edit, name="edit"),
     path("<int:pk>/waiter/", views.assign_waiter, name="assign_waiter"),
+    path("<int:pk>/call-waiter/", views.call_waiter, name="call_waiter"),
     path("<int:pk>/override/", views.override, name="override"),
     path("<int:pk>/block/", views.block, name="block"),
     path("<int:pk>/active/", views.set_active, name="set_active"),

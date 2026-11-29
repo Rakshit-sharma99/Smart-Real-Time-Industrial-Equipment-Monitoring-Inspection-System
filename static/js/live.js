@@ -109,13 +109,63 @@
     badge.hidden = count === 0;
   }
 
+  // ------------------------------------------------------------------ urgent alerts
+  // Things someone must act on now: a short beep, a vibration on phones, and - when the page is in the
+  // background and the browser allows it - a system notification. (Real push to a locked phone needs
+  // HTTPS; this works whenever the app is open on the phone or PC.)
+  const URGENT_KINDS = ["WAITER_NEEDED", "CLEANING_NEEDED", "TASK_ASSIGNED", "TASK_OVERDUE"];
+  let audio = null;
+
+  function beep() {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === "suspended") audio.resume();
+      [0, 0.22].forEach(function (offset) {
+        const osc = audio.createOscillator();
+        const gain = audio.createGain();
+        osc.type = "sine";
+        osc.frequency.value = 880;
+        gain.gain.setValueAtTime(0.0001, audio.currentTime + offset);
+        gain.gain.exponentialRampToValueAtTime(0.25, audio.currentTime + offset + 0.02);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audio.currentTime + offset + 0.18);
+        osc.connect(gain).connect(audio.destination);
+        osc.start(audio.currentTime + offset);
+        osc.stop(audio.currentTime + offset + 0.2);
+      });
+    } catch (e) { /* no audio on this device */ }
+  }
+
+  function alertStaff(message) {
+    beep();
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+    if (document.hidden && "Notification" in window && Notification.permission === "granted") {
+      try { new Notification(message.title, { body: message.message || "", tag: message.title, icon: "/static/icons/icon-192.png" }); }
+      catch (e) { /* not allowed here */ }
+    }
+  }
+
+  // Browsers only allow sound (and ask about system notifications) after the user has touched the page.
+  document.addEventListener("pointerdown", function unlock() {
+    document.removeEventListener("pointerdown", unlock);
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      audio.resume();
+    } catch (e) { /* no audio */ }
+    if ("Notification" in window && Notification.permission === "default" && window.isSecureContext) {
+      Notification.requestPermission().catch(function () {});
+    }
+  }, { once: true });
+
   // ------------------------------------------------------------------ events
   function handle(message) {
     if (!message || !message.id || seenEvents.includes(message.id)) return; // duplicate
     seenEvents.push(message.id);
     if (seenEvents.length > 200) seenEvents.shift();
     if (message.type === "notification") {
-      RS.toast(message.title, message.message, message.kind && message.kind.indexOf("COMPLETED") >= 0 ? "success" : "info");
+      const kind = message.kind || "";
+      const urgent = URGENT_KINDS.indexOf(kind) >= 0;
+      RS.toast(message.title, message.message, urgent ? "danger" : kind.indexOf("COMPLETED") >= 0 ? "success" : "info");
+      if (urgent) alertStaff(message);
     }
     refresh(message.topics || null);
   }

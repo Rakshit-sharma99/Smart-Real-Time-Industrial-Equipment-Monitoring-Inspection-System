@@ -9,6 +9,29 @@
 
 <div class="floor-layout">
   <section class="todo" aria-labelledby="todoTitle">
+    {% if queue or next_free %}
+    <h3 class="zone-title" id="queueTitle">Waiting at the door {% if queue %}<span class="zone-count neutral">{{ queue|length }}</span>{% endif %}</h3>
+    {% for row in queue %}{% with e=row.entry f=row.forecast %}
+    <div class="todo-item queue-item{% if f and f.minutes == 0 %} tone-success{% elif not f %} tone-danger{% endif %}">
+      <span class="todo-dot" aria-hidden="true"></span>
+      <div class="todo-main">
+        <div class="todo-what">{{ e.name }} · {{ e.party_size }} <span class="todo-time">waiting {{ e.waited_minutes|minutes_label }}</span></div>
+        <div class="todo-who">{% if not f %}No table is big enough right now{% elif f.minutes == 0 %}<strong>{{ f.table.label }} is free now</strong>{% else %}{{ f.table.label }} in ~{{ f.minutes }} min · {{ f.reason }}{% endif %}</div>
+      </div>
+      <div class="todo-actions">
+        {% if f and f.minutes == 0 %}
+        <form method="post" action="{% url 'reservations:waitlist_seat' e.pk %}">{% csrf_token %}<input type="hidden" name="table" value="{{ f.table.pk }}"><input type="hidden" name="next" value="{{ request.path }}"><button class="btn btn-sm btn-primary" type="submit">Seat at {{ f.table.label }}</button></form>
+        {% endif %}
+        <form method="post" action="{% url 'reservations:waitlist_left' e.pk %}">{% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}"><button class="btn btn-sm btn-outline-secondary" type="submit" aria-label="{{ e.name }} left">Left</button></form>
+      </div>
+    </div>
+    {% endwith %}{% endfor %}
+    {% if not queue and next_free %}
+    <p class="small text-body-secondary mb-1">Nobody waiting. Tables freeing up next:</p>
+    {% for f in next_free %}<div class="small"><strong>{{ f.table.label }}</strong> ({{ f.table.capacity }} seats) in ~{{ f.minutes }} min · <span class="text-body-secondary">{{ f.reason }}</span></div>{% endfor %}
+    {% endif %}
+    <div class="mb-4"></div>
+    {% endif %}
     {% if todo is not None %}
     <h3 class="zone-title" id="todoTitle">Needs you now {% if todo %}<span class="zone-count">{{ todo|length }}</span>{% endif %}</h3>
     {% for item in todo %}
@@ -30,6 +53,8 @@
           <a class="btn btn-sm btn-outline-secondary" href="{% url 'tasks:detail' item.task.pk %}#assign">Reassign</a>
         {% elif item.action == "verify" %}
           <a class="btn btn-sm btn-primary" href="{% url 'inspections:inspect' item.table.pk %}">Check now</a>
+        {% elif item.action == "call_waiter" %}
+          <form method="post" action="{% url 'tables:call_waiter' item.table.pk %}">{% csrf_token %}<button class="btn btn-sm btn-primary" type="submit">Call {{ item.who }}</button></form>
         {% elif item.action == "set_waiter" %}
           <a class="btn btn-sm btn-outline-secondary" href="{{ item.table.get_absolute_url }}#waiter">Set waiter</a>
         {% else %}

@@ -1,6 +1,17 @@
 {% extends "base.html" %}
 {% load static ui %}
 {% block content %}
+{% if switchable_restaurants %}
+<form class="restaurant-switch" method="post" action="{% url 'core:switch_restaurant' %}" aria-label="Restaurant">
+  {% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}">
+  <span class="restaurant-switch-label"><i class="bi bi-shop" aria-hidden="true"></i> Restaurant</span>
+  <div class="restaurant-switch-options" role="group">
+    {% for r in switchable_restaurants %}
+    <button type="submit" name="restaurant" value="{{ r.pk }}" class="restaurant-option{% if r.pk == request.restaurant.pk %} active{% endif %}"{% if r.pk == request.restaurant.pk %} aria-pressed="true"{% else %} aria-pressed="false"{% endif %}>{{ r.name }}</button>
+    {% endfor %}
+  </div>
+</form>
+{% endif %}
 {% if not camera %}
   {% url 'cctv:camera_create' as create_url %}
   {% include "partials/empty_state.html" with icon="bi-camera-video" title="No cameras configured" text="Add a camera (RTSP/IP stream, webcam, or a demo video file), then run the video worker: python manage.py run_cameras" action_url=create_url action_label="Add a camera" %}
@@ -14,6 +25,7 @@
       <div class="d-flex gap-2 align-items-center">
         <span class="cctv-status st-{{ state.status|lower }}" id="cctvStatus">{{ state.status_label }}</span>
         <button class="btn btn-sm btn-primary" type="button" id="cctvAutoDetect" data-url="{% url 'cctv:auto_detect' camera.pk %}"><i class="bi bi-magic" aria-hidden="true"></i> Auto-Detect Tables (AI)</button>
+        <button class="btn btn-sm btn-outline-secondary" type="button" id="cctvLabelsToggle" aria-pressed="true" title="Show or hide the table outlines on the video"><i class="bi bi-tags" aria-hidden="true"></i> Labels</button>
         <button class="btn btn-sm btn-outline-secondary" type="button" id="cctvPause" aria-pressed="false"><i class="bi bi-pause-fill" aria-hidden="true"></i> Pause</button>
         <button class="btn btn-sm btn-outline-secondary" type="button" id="cctvFullscreen"><i class="bi bi-arrows-fullscreen" aria-hidden="true"></i></button>
         <a class="btn btn-sm btn-outline-secondary" href="{% url 'cctv:zones' camera.pk %}"><i class="bi bi-bounding-box" aria-hidden="true"></i> Table zones</a>
@@ -46,6 +58,7 @@
 
     <div class="cctv-stage" id="cctvStage" data-aspect-ratio="{{ camera.frame_width|default:16 }} / {{ camera.frame_height|default:9 }}">
       <img id="cctvFrame" alt="Latest frame from {{ camera.name }}" class="{% if not state.has_frame %}d-none{% endif %}" src="{% if state.has_frame %}{% url 'cctv:frame' camera.pk %}?t=0{% endif %}">
+      <video id="cctvVideo" class="d-none" muted playsinline loop preload="auto" aria-label="Video from {{ camera.name }}"></video>
       <svg id="cctvOverlay" class="cctv-overlay" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"></svg>
       <div class="cctv-labels" id="cctvLabels"></div>
       <div class="cctv-message{% if state.has_frame %} d-none{% endif %}" id="cctvMessage">
@@ -62,7 +75,8 @@
       <span id="cctvLastFrame">{% if not camera.last_frame_at %}No frame received yet{% elif state.status == "OFFLINE" %}<span class="cctv-offline-for">Offline for {{ camera.last_frame_at|ago_label }}</span> · last frame {{ camera.last_frame_at|when }}{% else %}Last frame: just now{% endif %}</span>
       <span id="cctvDetector">{% if camera.detector_name %}Detector: {{ camera.detector_name }} · dishes {% if camera.detects_dishes %}detectable{% else %}<em>not detectable</em>{% endif %}{% else %}AI detection: not running{% endif %}</span>
     </div>
-    <p class="small text-body-secondary mb-0">The camera decides occupancy{% if camera.detects_dishes %} and whether dishes remain{% endif %}; a table is marked <strong>Free</strong> only after a waiter or manager confirms it. Changes apply after {{ camera.frames_to_confirm }} consecutive matching samples ({{ camera.detection_interval_seconds }} s apart).</p>
+    <p class="small text-body-secondary mb-0">The camera counts seated guests (people standing, like a waiter, don't occupy a table){% if camera.detects_dishes %} and sees dishes: a table guests left with dishes on it <strong>needs cleaning</strong>, and becomes <strong>free</strong> once someone has cleared it{% endif %}.
+      {% if camera.is_demo %}This recorded video was analysed ahead, so the states change in step with the picture.{% else %}A change applies after {{ camera.frames_to_confirm }} matching samples ({{ camera.detection_interval_seconds }} s apart).{% endif %}</p>
   </div>
 
   <aside class="cctv-side">

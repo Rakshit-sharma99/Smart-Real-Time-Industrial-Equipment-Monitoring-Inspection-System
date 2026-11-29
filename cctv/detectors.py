@@ -23,6 +23,10 @@ DISHES = "dishes"
 TABLE = "table"
 CHAIR = "chair"
 
+# People are big and easy to see; below this a "person" is usually a coat, a chair back or a shadow.
+# Tableware keeps the camera's (lower) minimum confidence because plates and cups are small.
+PERSON_MIN_CONFIDENCE = 0.35
+
 TABLEWARE_CLASSES = {"cup", "bowl", "bottle", "wine glass", "fork", "knife", "spoon"}
 
 
@@ -120,6 +124,9 @@ class UltralyticsDetector:
         self.model = YOLO(weights)
         self.weights_name = weights
         self.name = f"Ultralytics YOLO ({weights})"
+        # Plates and cups are small from a ceiling camera: at YOLO's default 640 px most are lost,
+        # at 1280 px they are found reliably (slower, still well under a second per frame on a CPU).
+        self.image_size = int(os.getenv("CCTV_DETECT_IMAGE_SIZE", "1280"))
 
     def detect_scene(self, frame, min_confidence=0.5):
         tables = []
@@ -127,7 +134,7 @@ class UltralyticsDetector:
         people = []
         dishes = []
 
-        results = self.model.predict(frame, verbose=False, conf=float(min_confidence))
+        results = self.model.predict(frame, verbose=False, conf=float(min_confidence), imgsz=self.image_size)
         for result in results:
             names = result.names
             has_masks = hasattr(result, "masks") and result.masks is not None
@@ -152,7 +159,8 @@ class UltralyticsDetector:
                     chairs.append(Detection(CHAIR, box_coords, conf))
 
                 elif label_name == PERSON:
-                    people.append(Detection(PERSON, box_coords, conf))
+                    if conf >= max(float(min_confidence), PERSON_MIN_CONFIDENCE):
+                        people.append(Detection(PERSON, box_coords, conf))
 
                 elif label_name in TABLEWARE_CLASSES:
                     dishes.append(Detection(DISHES, box_coords, conf))

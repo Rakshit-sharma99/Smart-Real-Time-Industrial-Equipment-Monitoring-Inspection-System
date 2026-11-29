@@ -28,6 +28,10 @@ def live_context(request):
         "floor_sections": list(RestaurantSection.objects.filter(restaurant=restaurant)),
         "display_states": DisplayState.choices,
     }
+    # Parties waiting at the door, each with the table predicted to free up first for them.
+    from reservations import waitlist
+    context["queue"], forecasts = waitlist.plan(restaurant)
+    context["next_free"] = [f for f in forecasts if f.minutes > 0][:3]
     if request.role == Role.MANAGER:
         context["todo"] = services.attention_items(restaurant, tables)
     else:
@@ -48,6 +52,8 @@ def floor_screen(request, booking_form=None, status=200):
         # Open a drawer straight away after a search or a failed booking.
         "open_drawer": "booking" if (booking_form is not None or "guests" in request.GET) else request.GET.get("drawer", ""),
     }
+    from reservations.forms import WaitlistForm
+    context["waitlist_form"] = WaitlistForm(prefix="wait")
     if request.role == Role.MANAGER:
         context["waiters"] = waiters_of(request.restaurant)
     return render(request, "core/floor.html", context, status=status)

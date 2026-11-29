@@ -105,7 +105,7 @@ class AttentionTests(TestCase):
 
 
 class ReportOccupancyTests(TestCase):
-    def test_occupancy_only_counts_opening_hours_and_caps_unconfirmed_sittings(self):
+    def test_busy_hours_include_recorded_hours_outside_opening_and_cap_unconfirmed_sittings(self):
         restaurant = make_restaurant()
         table = make_table(restaurant, 1)
         day = timezone.localdate() - timedelta(days=3)
@@ -115,11 +115,14 @@ class ReportOccupancyTests(TestCase):
                                           created_at=seated)
         report = analytics.operations_report(restaurant, day, day + timedelta(days=1))
         hours = [hour for hour, _ in report.peak_hours]
-        self.assertEqual(hours, list(range(11, 23)))
+        # Opening hours 11-22, then the night hours the table was recorded busy (capped at 4 h: 22:00-02:00).
+        self.assertEqual(hours, list(range(11, 23)) + [23, 0, 1])
         self.assertEqual(report.capped_sittings, 1)
-        # 22:00-23:00 on the first day only: the night is closed and the sitting is capped at 4 h.
-        self.assertEqual(dict(report.peak_hours)[22], 0.5)
-        self.assertEqual(sum(value for _, value in report.peak_hours), 0.5)
+        self.assertEqual(dict(report.peak_hours)[22], 0.5)   # one hour over a two-day period
+        self.assertEqual(sum(value for _, value in report.peak_hours), 2.0)
+        # Utilisation still counts opening hours only: 60 of 2 x 12 x 60 table-minutes.
+        utilisation = next(f for f in report.figures if f.label == "Table utilisation")
+        self.assertEqual(utilisation.value, round(60 / (2 * 12 * 60) * 100, 1))
 
 
 class LabelTests(TestCase):

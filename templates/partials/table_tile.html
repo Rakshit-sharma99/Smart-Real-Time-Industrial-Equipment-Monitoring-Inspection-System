@@ -11,6 +11,7 @@
   </span>
   {% if t.timer %}
   <span class="tile-big" data-timer data-kind="{{ t.timer.kind }}" data-since="{{ t.timer.since|date:'c' }}" data-confirmed="{{ t.timer.confirmed|date:'c' }}" data-limit="{{ t.timer.limit }}" data-stale="{{ t.timer.stale_after }}"><span data-timer-text>{{ t.timer.minutes|minutes_label }}</span></span>
+  {% if t.waiter_late %}<span class="tile-alert"><i class="bi bi-bell-fill" aria-hidden="true"></i> No waiter yet</span>{% endif %}
   {% elif t.state == "free" and t.next_booking_at %}
   <span class="tile-note">Booked {{ t.next_booking_at|clock }}</span>
   {% elif t.status == "BLOCKED" and t.block_reason %}

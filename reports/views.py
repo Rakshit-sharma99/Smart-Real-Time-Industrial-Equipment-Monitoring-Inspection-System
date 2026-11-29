@@ -45,6 +45,17 @@ def pdf_response(pdf_bytes, filename):
     return response
 
 
+def busy_rows(report):
+    """The busy-hours grid as rows of (weekday, [(value, shade 0-4), ...]) - shade relative to the busiest cell."""
+    top = max((v for by_hour in report.busy_grid.values() for v in by_hour.values()), default=0)
+    rows = []
+    for weekday, by_hour in sorted(report.busy_grid.items()):
+        cells = [(by_hour[h], 0 if not by_hour[h] or not top else min(4, 1 + int(4 * by_hour[h] / top - 1e-9)))
+                 for h in report.busy_hours]
+        rows.append((analytics.WEEKDAYS[weekday], cells))
+    return rows
+
+
 @manager_required
 def reports_home(request):
     form, start, end = chosen_period(request)
@@ -53,6 +64,7 @@ def reports_home(request):
         "form": form, "report": report, "week": analytics.weekly_totals(report),
         "peak_labels": [f"{hour:02d}:00" for hour, _ in report.peak_hours],
         "peak_values": [value for _, value in report.peak_hours],
+        "busy_rows": busy_rows(report),
         "tables": RestaurantTable.objects.filter(restaurant=request.restaurant).order_by("number"),
         "stale_tables": [t for t in table_services.with_status(table_services.live_tables(request.restaurant)
                                                                 .filter(is_active=True).order_by("number")) if t.is_stale],

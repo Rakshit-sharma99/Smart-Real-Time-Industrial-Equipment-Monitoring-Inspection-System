@@ -2,7 +2,7 @@ import json
 
 from django.contrib import messages
 from django.core.exceptions import ValidationError
-from django.http import Http404, HttpResponse, JsonResponse
+from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
 
@@ -56,6 +56,18 @@ def frame(request, pk):
         raise Http404("No recent frame.")
     response = HttpResponse(jpeg, content_type="image/jpeg")
     response["Cache-Control"] = "no-store"
+    return response
+
+
+@manager_required
+def video(request, pk):
+    """The demo camera's video file, so the console can play it smoothly (live cameras have none)."""
+    camera = get_object_or_404(restaurant_cameras(request), pk=pk)
+    path = services.demo_video_path(camera)
+    if path is None:
+        raise Http404("This camera has no demo video.")
+    response = FileResponse(path.open("rb"), content_type=services.DEMO_VIDEO_TYPES[path.suffix.lower()])
+    response["Cache-Control"] = "private, max-age=3600"
     return response
 
 

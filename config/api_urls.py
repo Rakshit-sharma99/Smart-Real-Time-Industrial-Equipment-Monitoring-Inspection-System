@@ -25,6 +25,7 @@ app_name = "api"
 urlpatterns = [
     path("detections/", api_view(inspections_api.DetectionView), name="detections"),
     path("cameras/<int:pk>/frame/", api_view(cctv_api.CameraFrameView), name="camera_frame"),
+    path("cameras/<int:pk>/preview/", api_view(cctv_api.CameraPreviewView), name="camera_preview"),
     path("cameras/<int:pk>/status/", api_view(cctv_api.CameraStatusView), name="camera_status"),
     path("floor/", api_view(tables_api.FloorApiView), name="floor"),
     path("tables/lookup/", api_view(inspections_api.TableLookupView), name="table_lookup"),

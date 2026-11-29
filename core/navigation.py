@@ -60,8 +60,7 @@ def active_section(request):
         return "settings"
     if match.view_name == "inspections:scanner" and role == Role.WAITER:
         return "scanner"
-    if match.view_name.startswith("reservations:") and match.view_name not in (
-            "reservations:desk", "reservations:desk_board_fragment", "reservations:upcoming_fragment")             and role == Role.RECEPTIONIST:
+    if match.view_name.startswith("reservations:") and match.view_name != "reservations:desk" and role == Role.RECEPTIONIST:
         return "bookings"
     return SECTION_BY_NAMESPACE.get(role, {}).get(match.namespace, "")
 

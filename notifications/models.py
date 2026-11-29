@@ -19,6 +19,7 @@ class Notification(models.Model):
         RESERVATION_CONFIRMED = "RESERVATION_CONFIRMED", "Reservation confirmed"
         TABLE_READY = "TABLE_READY", "Table ready"
         BOOKING_AFFECTED = "BOOKING_AFFECTED", "Booking affected by a table change"
+        WAITER_NEEDED = "WAITER_NEEDED", "Guests waiting for a waiter"
 
     recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="notifications")
     restaurant = models.ForeignKey(Restaurant, on_delete=models.CASCADE, related_name="notifications")

@@ -32,10 +32,37 @@ def get_role(user):
         return None
 
 
-def get_restaurant(user):
-    """The restaurant the user works for. A superuser without one gets the first restaurant."""
+SESSION_RESTAURANT = "restaurant_id"
+
+
+def restaurants_for(user):
+    """Every restaurant the user may open: their own, plus the ones a manager also runs (all for a superuser)."""
+    if user is None or not user.is_authenticated:
+        return []
+    if user.is_superuser:
+        return list(Restaurant.objects.order_by("name"))
+    try:
+        profile = user.profile
+    except StaffProfile.DoesNotExist:
+        return []
+    own = [profile.restaurant] if profile.restaurant else []
+    others = list(profile.other_restaurants.order_by("name")) if profile.role == Role.MANAGER else []
+    return own + [r for r in others if r not in own]
+
+
+def get_restaurant(user, session=None):
+    """
+    The restaurant the user is working in right now: the one they switched to (kept in the session,
+    managers of several restaurants only), else the one they work for. A superuser without one gets
+    the first restaurant.
+    """
     if user is None or not user.is_authenticated:
         return None
+    chosen = session.get(SESSION_RESTAURANT) if session is not None else None
+    if chosen:
+        for restaurant in restaurants_for(user):
+            if restaurant.pk == chosen:
+                return restaurant
     try:
         restaurant = user.profile.restaurant
     except StaffProfile.DoesNotExist:

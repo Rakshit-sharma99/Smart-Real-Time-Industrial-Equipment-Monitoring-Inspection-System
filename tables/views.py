@@ -111,6 +111,20 @@ def run_action(request, table, action, success_message):
 
 @manager_required
 @require_POST
+def call_waiter(request, pk):
+    """From "Needs you now": ping the table's waiter (again) that guests are waiting for them."""
+    table = get_object_or_404(RestaurantTable, pk=pk, restaurant=request.restaurant)
+    if table.assigned_waiter is None:
+        messages.error(request, f"{table.label} has no waiter. Set one first.")
+        return redirect(table.get_absolute_url() + "#waiter")
+    services.call_waiter(table, user=request.user)
+    messages.success(request, f"{table.assigned_waiter.get_full_name() or table.assigned_waiter.username} "
+                              f"was asked to go to {table.label}.")
+    return redirect("core:manager_dashboard")
+
+
+@manager_required
+@require_POST
 def assign_waiter(request, pk):
     table = get_object_or_404(RestaurantTable, pk=pk, restaurant=request.restaurant)
     form = AssignWaiterForm(request.POST, restaurant=request.restaurant)

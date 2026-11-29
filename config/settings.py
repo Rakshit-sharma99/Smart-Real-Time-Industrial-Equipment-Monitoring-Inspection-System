@@ -186,7 +186,7 @@ REST_FRAMEWORK = {
     "PAGE_SIZE": 50,
     "EXCEPTION_HANDLER": "core.api.json_exception_handler",
     # Per-endpoint limits (views opt in with throttle_scope).
-    "DEFAULT_THROTTLE_RATES": {"detections": "120/min", "reservations": "30/min"},
+    "DEFAULT_THROTTLE_RATES": {"detections": "120/min", "camera_frames": "600/min", "previews": "900/min", "reservations": "30/min"},
 }
 
 # --- Logging ------------------------------------------------------------------------------

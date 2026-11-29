@@ -32,17 +32,38 @@
             <td class="num fw-semibold">{% if f.value is None %}—{% else %}{{ f.value }} {{ f.unit }}{% endif %}</td></tr>
         {% endfor %}</tbody></table></div></div>
     </div>
+    <div class="card"><div class="card-header">When the restaurant gets busy <span class="measure-tag estimate">estimate</span></div>
+      {% if report.busy_grid %}
+      <div class="table-wrap"><div class="table-responsive"><table class="table table-sm align-middle busy-grid">
+        <thead><tr><th scope="col">Day</th>{% for h in report.busy_hours %}<th scope="col" class="num">{{ h|stringformat:"02d" }}</th>{% endfor %}</tr></thead>
+        <tbody>{% for weekday, by_hour in busy_rows %}<tr><th scope="row">{{ weekday }}</th>
+          {% for value, level in by_hour %}<td class="num busy-{{ level }}" title="{{ value }} tables busy on average">{% if value %}{{ value }}{% endif %}</td>{% endfor %}
+        </tr>{% endfor %}</tbody></table></div></div>
+      <p class="small text-body-secondary px-3">Average number of busy tables in each hour of each weekday (darker = busier). Use it with the staffing plan to schedule the right number of waiters.</p>
+      {% else %}<div class="card-body text-body-secondary">No sittings in this period yet.</div>{% endif %}
+    </div>
     <div class="card"><div class="card-header">Daily summary <span class="small fw-normal text-body-secondary">week total: {{ week.seated }} parties · {{ week.guests }} guests · {{ week.tasks }} tasks</span></div>
       <div class="table-wrap"><div class="table-responsive"><table class="table table-sm align-middle">
-        <thead><tr><th scope="col">Date</th><th scope="col" class="num">Parties</th><th scope="col" class="num">Guests</th><th scope="col" class="num">Tasks</th><th scope="col" class="num">Avg clean (min)</th><th scope="col" class="num">Inspections</th><th scope="col" class="num">Cancelled</th></tr></thead>
-        <tbody>{% for d in report.daily %}<tr><td class="text-nowrap">{{ d.date|date:"D d M" }}</td><td class="num">{{ d.seated }}</td><td class="num">{{ d.guests }}</td><td class="num">{{ d.tasks }}</td><td class="num">{{ d.avg_cleaning|default_if_none:"—" }}</td><td class="num">{{ d.inspections }}</td><td class="num">{{ d.cancelled }}</td></tr>{% endfor %}</tbody>
+        <thead><tr><th scope="col">Date</th><th scope="col" class="num">Tables seated</th><th scope="col" class="num">Bookings</th><th scope="col" class="num">Guests</th><th scope="col" class="num">Tasks</th><th scope="col" class="num">Avg clean (min)</th><th scope="col" class="num">Inspections</th><th scope="col" class="num">Cancelled</th></tr></thead>
+        <tbody>{% for d in report.daily %}<tr><td class="text-nowrap">{{ d.date|date:"D d M" }}</td><td class="num">{{ d.sittings }}</td><td class="num">{{ d.seated }}</td><td class="num">{{ d.guests }}</td><td class="num">{{ d.tasks }}</td><td class="num">{{ d.avg_cleaning|default_if_none:"—" }}</td><td class="num">{{ d.inspections }}</td><td class="num">{{ d.cancelled }}</td></tr>{% endfor %}</tbody>
       </table></div></div>
     </div>
   </div>
   <div class="col-xl-5">
     <div class="card"><div class="card-header">Peak occupancy <span class="measure-tag estimate">estimate</span></div>
       <div class="card-body"><div class="chart-box"><canvas id="peakChart" role="img" aria-label="Average occupied tables per hour"></canvas></div>
-      <p class="small text-body-secondary mb-0 mt-2">Average number of occupied tables per hour, during opening hours ({{ request.restaurant.opens_at|time:"H:i" }}–{{ request.restaurant.closes_at|time:"H:i" }}), rebuilt from the table audit log.</p></div>
+      <p class="small text-body-secondary mb-0 mt-2">Average number of occupied tables per hour: opening hours ({{ request.restaurant.opens_at|time:"H:i" }}–{{ request.restaurant.closes_at|time:"H:i" }}) plus any other hour the camera or staff recorded guests, rebuilt from the table history.</p></div>
+    </div>
+    <div class="card"><div class="card-header">Staffing plan <span class="measure-tag estimate">estimate</span></div>
+      {% if report.staffing %}
+      <div class="table-wrap"><div class="table-responsive"><table class="table table-sm align-middle">
+        <thead><tr><th scope="col">Day</th>{% for s in report.staffing.0.shifts %}<th scope="col">{{ s.name }}</th>{% endfor %}</tr></thead>
+        <tbody>{% for row in report.staffing %}<tr><th scope="row">{{ row.weekday }}</th>
+          {% for s in row.shifts %}<td><strong>{{ s.waiters }} waiter{{ s.waiters|pluralize }}</strong>
+            <div class="small text-body-secondary">{% if s.peak_tables %}busiest {{ s.peak_hour|stringformat:"02d" }}:00 · {{ s.peak_tables }} tables{% else %}quiet{% endif %}</div></td>{% endfor %}
+        </tr>{% endfor %}</tbody></table></div></div>
+      <p class="small text-body-secondary px-3">One waiter per {{ request.restaurant.tables_per_waiter }} busy table{{ request.restaurant.tables_per_waiter|pluralize }} at the busiest hour of each shift (change it in Settings), from the average of each weekday in this period.</p>
+      {% else %}<div class="card-body text-body-secondary">No sittings in this period yet.</div>{% endif %}
     </div>
     <div class="card"><div class="card-header">Waiter task statistics</div>
       {% if report.waiters %}

@@ -221,18 +221,37 @@ def analyze_scene_geometry(tables, chairs, default_min_capacity=2):
     )
 
 
+# Standing (a waiter wiping or serving, someone walking past or just arriving) or seated? Seen from a
+# ceiling camera, a seated guest's head is at about the height of the table area; a standing person's
+# head is well above it. Measured on real footage: seated heads were between 0.2 below and 0.22 above
+# the top of the table zone (as a share of the zone's height), standing ones 0.24 to 0.73 above.
+HEAD_ABOVE_ZONE = 0.30   # head this far above the zone (share of its height) -> standing
+VERY_TALL = 1.4          # or a box this much taller than the zone -> standing
+
+
 def assign_to_zones(detections, zones, width, height):
     """
-    {zone_id: {"people": n, "dishes": n, "confidence": max}} for the detections whose
+    {zone_id: {"people": n, "standing": n, "dishes": n, "confidence": max}} for the detections whose
     anchor point falls inside a zone. zones = [(zone_id, normalised points), ...].
+    "people" counts seated guests only; standing people are counted apart and do not occupy a table.
     """
     pixel_zones = [(zone_id, scale_polygon(points, width, height)) for zone_id, points in zones]
-    results = {zone_id: {"people": 0, "dishes": 0, "confidence": 0.0} for zone_id, _ in zones}
+    results = {zone_id: {"people": 0, "standing": 0, "dishes": 0, "confidence": 0.0} for zone_id, _ in zones}
     for det in detections:
         for zone_id, polygon in pixel_zones:
             if point_in_polygon(det.anchor, polygon):
                 bucket = results[zone_id]
-                bucket["people" if det.label == "person" else "dishes"] += 1
+                if det.label == "person":
+                    ys = [y for _, y in polygon]
+                    zone_top, zone_height = min(ys), max(ys) - min(ys)
+                    head_above = (zone_top - det.box[1]) / zone_height if zone_height > 0 else 0
+                    tall = (det.box[3] - det.box[1]) / zone_height if zone_height > 0 else 0
+                    if head_above >= HEAD_ABOVE_ZONE or tall >= VERY_TALL:
+                        bucket["standing"] += 1
+                        break
+                    bucket["people"] += 1
+                else:
+                    bucket["dishes"] += 1
                 bucket["confidence"] = max(bucket["confidence"], det.confidence)
                 break
     return results
@@ -250,9 +269,27 @@ class ZoneTracker:
     published: dict = field(default_factory=dict)  # {"occupied": bool, "dishes": bool|None}
     candidate: dict = field(default_factory=dict)
     streak: int = 0
+    visited: bool = False  # someone came to the table since it was left dirty
+    had_guests: bool = False  # guests sat here since the table was last clean
 
-    def observe(self, occupied, dishes):
-        """Returns the new state to publish, or None when nothing (stable) changed."""
+    def observe(self, occupied, dishes, someone_present=None):
+        """Returns the new state to publish, or None when nothing (stable) changed.
+        someone_present: is any person (seated or standing) in the zone in this sample? When given,
+        dishes on an empty table only count as cleared if somebody came to it after it was left dirty:
+        dishes do not vanish by themselves, so until then "no dishes" is a missed detection."""
+        left_dirty = self.published.get("occupied") is False and self.published.get("dishes") is True
+        if left_dirty and someone_present:
+            self.visited = True
+        if occupied:
+            self.had_guests = True
+        # Dishes don't appear on an empty, clean table by themselves: until guests have sat there, a
+        # "dish" is a napkin holder, a menu stand or a reflection.
+        clean_and_empty = self.published.get("occupied") is False and self.published.get("dishes") is False
+        if someone_present is not None and clean_and_empty and dishes and not occupied and not self.had_guests:
+            dishes = False
+        if (someone_present is not None and left_dirty and dishes is False and not occupied
+                and not self.visited):
+            dishes = True
         observation = {"occupied": bool(occupied), "dishes": dishes}
         if observation == self.published:
             self.candidate, self.streak = {}, 0
@@ -263,6 +300,9 @@ class ZoneTracker:
             self.candidate, self.streak = observation, 1
         if self.streak >= self.required:
             self.published, self.candidate, self.streak = observation, {}, 0
+            self.visited = False
+            if not observation["occupied"] and observation["dishes"] is False:
+                self.had_guests = False  # clean and empty again: the next mess needs new guests
             return observation
         return None
 

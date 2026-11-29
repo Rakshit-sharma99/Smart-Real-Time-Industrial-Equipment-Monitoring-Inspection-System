@@ -12,9 +12,11 @@ from core.permissions import booking_staff_required
 from tables.views import floor_context
 from core.templatetags.ui import when
 
-from . import services
-from .forms import BookingForm, BookingSearchForm, ReservationFilterForm, WalkInForm
-from .models import Reservation
+from tables.models import RestaurantTable
+
+from . import services, waitlist
+from .forms import BookingForm, BookingSearchForm, ReservationFilterForm, WaitlistForm, WalkInForm
+from .models import Reservation, WaitlistEntry
 
 Status = Reservation.Status
 
@@ -79,16 +81,6 @@ def desk(request):
 
 
 @booking_staff_required
-def desk_board_fragment(request):
-    return render(request, "reservations/_desk_board.html", floor_context(request))
-
-
-@booking_staff_required
-def upcoming_fragment(request):
-    return render(request, "reservations/_upcoming.html", upcoming_context(request))
-
-
-@booking_staff_required
 @require_POST
 def book(request):
     form = BookingForm(request.POST, restaurant=request.restaurant)
@@ -129,6 +121,49 @@ def walk_in(request):
             messages.success(request, f"Walk-in seated at {reservation.table.label} ({reservation.reference}).")
     else:
         messages.error(request, "Choose a free table and the number of guests.")
+    return back_to_floor(request)
+
+
+# --- Waiting at the door -----------------------------------------------------------------------
+
+
+@booking_staff_required
+@require_POST
+def waitlist_add(request):
+    form = WaitlistForm(request.POST, prefix="wait")
+    if form.is_valid():
+        data = form.cleaned_data
+        entry = waitlist.add(request.restaurant, party_size=data["guests"], user=request.user,
+                             customer_name=data["customer_name"], phone=data["phone"])
+        wait = ("a table is free now" if entry.quoted_minutes == 0 else
+                f"about {entry.quoted_minutes} min" if entry.quoted_minutes is not None else
+                "no table is big enough right now")
+        messages.success(request, f"{entry.name} ({entry.party_size}) added to the queue: {wait}.")
+    else:
+        messages.error(request, "Enter the number of guests (and a valid phone number, if any).")
+    return back_to_floor(request)
+
+
+@booking_staff_required
+@require_POST
+def waitlist_seat(request, pk):
+    entry = get_object_or_404(WaitlistEntry, pk=pk, restaurant=request.restaurant)
+    table = get_object_or_404(RestaurantTable, pk=request.POST.get("table"), restaurant=request.restaurant)
+    try:
+        waitlist.seat(entry, table, user=request.user)
+    except ValidationError as exc:
+        messages.error(request, " ".join(exc.messages))
+    else:
+        messages.success(request, f"{entry.name} ({entry.party_size}) seated at {table.label}.")
+    return back_to_floor(request)
+
+
+@booking_staff_required
+@require_POST
+def waitlist_left(request, pk):
+    entry = get_object_or_404(WaitlistEntry, pk=pk, restaurant=request.restaurant)
+    waitlist.left(entry)
+    messages.info(request, f"{entry.name} removed from the queue.")
     return back_to_floor(request)
 
 

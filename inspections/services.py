@@ -87,6 +87,8 @@ def record_inspection(table, user, *, customers_present, plates_present, glasses
         )
         if was_occupied and not customers_present:
             reservation_services.finish_seated_reservations(table, user, note=f"Guests left ({inspection.reference})")
+        if customers_present and user is not None:
+            table_services.mark_served(table)  # a staff member checking the table is at the guests' table
         inspection.resulting_status = table_services.status_of(table)
         inspection.save(update_fields=["resulting_status"])
 
@@ -110,6 +112,8 @@ def record_detection(table, *, customers_present, dishes_present=None, confidenc
     with transaction.atomic():
         table = type(table).objects.select_for_update().select_related("restaurant", "assigned_waiter").get(pk=table.pk)
         was_occupied = table.is_occupied
+        # Empty with dishes already? (Dishes while guests are still eating don't count: that is no job yet.)
+        was_left_dirty = table.cleanliness == Cleanliness.NEEDS_CLEARING and not table.is_occupied
         inspection = TableInspection.objects.create(
             table=table, source=Source.CAMERA, device_id=device_id, confidence=confidence, applied=applied,
             customers_present=customers_present, plates_present=bool(dishes_present), glasses_present=False,
@@ -139,8 +143,9 @@ def record_detection(table, *, customers_present, dishes_present=None, confidenc
             if was_occupied and not customers_present:
                 reservation_services.finish_seated_reservations(table, None, note=f"Guests left ({inspection.reference})")
 
-            # If table has leftovers/dishes and no customers, alert the assigned waiter
-            if not customers_present and dishes_present and table.assigned_waiter:
+            # Leftovers/dishes and no customers: alert the assigned waiter once, when the table is left
+            # dirty - not again every time the camera confirms the same mess.
+            if not customers_present and dishes_present and table.assigned_waiter and not was_left_dirty:
                 notifications.notify(
                     [table.assigned_waiter],
                     restaurant=table.restaurant,
@@ -157,9 +162,8 @@ def record_detection(table, *, customers_present, dishes_present=None, confidenc
             inspection.ready_for_next = True
             update_fields.extend(["table_clean", "ready_for_next"])
         inspection.save(update_fields=update_fields)
-
-        if applied:
-            notify_managers(inspection)
+        # No manager notification per camera check: the floor, Live CCTV and "Needs you now" already
+        # update live, and a camera re-checks tables every few seconds. Checks by people still notify.
     return inspection
 
 

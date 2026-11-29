@@ -17,10 +17,28 @@
     <div class="empty-state">
       <span class="empty-art" aria-hidden="true"><i class="bi bi-hourglass-split"></i></span>
       <p class="empty-title">No free table right now</p>
-      <p class="empty-text">Tables that need cleaning are on the floor in orange. Book the guests for later instead.</p>
+      <p class="empty-text">Put the guests in the queue: the app tells you which table frees up first.</p>
+      <button class="btn btn-primary" type="button" data-bs-toggle="offcanvas" data-bs-target="#queueDrawer">Add to the queue</button>
       <button class="btn btn-outline-secondary" type="button" data-bs-toggle="offcanvas" data-bs-target="#bookingDrawer">Make a booking</button>
     </div>
     {% endif %}
+  </div>
+</div>
+
+<div class="offcanvas offcanvas-end drawer" tabindex="-1" id="queueDrawer" aria-labelledby="queueDrawerLabel"{% if open_drawer == "queue" %} data-auto-open{% endif %}>
+  <div class="offcanvas-header">
+    <h2 class="offcanvas-title h5" id="queueDrawerLabel">Add to the queue</h2>
+    <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
+  </div>
+  <div class="offcanvas-body">
+    <p class="small text-body-secondary">For guests waiting at the door. The app quotes their wait from the table that frees up first, based on how long each group has been eating.</p>
+    <form method="post" action="{% url 'reservations:waitlist_add' %}" class="d-grid gap-3" novalidate data-once>
+      {% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}">
+      <div><label class="form-label" for="{{ waitlist_form.guests.id_for_label }}">Guests</label>{{ waitlist_form.guests }}</div>
+      <div><label class="form-label" for="{{ waitlist_form.customer_name.id_for_label }}">Name <span class="text-body-secondary">(optional)</span></label>{{ waitlist_form.customer_name }}</div>
+      <div><label class="form-label" for="{{ waitlist_form.phone.id_for_label }}">Phone <span class="text-body-secondary">(optional)</span></label>{{ waitlist_form.phone }}</div>
+      <button class="btn btn-primary btn-lg" type="submit"><i class="bi bi-hourglass-split" aria-hidden="true"></i> Add and quote the wait</button>
+    </form>
   </div>
 </div>
 

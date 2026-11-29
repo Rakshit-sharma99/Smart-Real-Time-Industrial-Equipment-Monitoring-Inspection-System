@@ -12,5 +12,5 @@ class RestaurantMiddleware:
 
     def __call__(self, request):
         request.role = get_role(request.user)
-        request.restaurant = get_restaurant(request.user)
+        request.restaurant = get_restaurant(request.user, getattr(request, "session", None))
         return self.get_response(request)

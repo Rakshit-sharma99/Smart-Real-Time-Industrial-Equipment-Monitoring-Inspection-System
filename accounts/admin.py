@@ -8,6 +8,7 @@ from .models import StaffProfile
 class StaffProfileInline(admin.StackedInline):
     model = StaffProfile
     can_delete = False
+    filter_horizontal = ("other_restaurants",)
 
 
 class UserWithProfileAdmin(UserAdmin):
@@ -32,3 +33,4 @@ class StaffProfileAdmin(admin.ModelAdmin):
     list_display = ("user", "role", "restaurant", "phone")
     list_filter = ("role", "restaurant")
     search_fields = ("user__username", "user__first_name", "user__last_name", "phone")
+    filter_horizontal = ("other_restaurants",)

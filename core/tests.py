@@ -4,13 +4,15 @@ from io import StringIO
 
 from channels.db import database_sync_to_async
 from channels.testing import WebsocketCommunicator
-from django.contrib.auth.models import AnonymousUser
+from django.contrib.auth.models import AnonymousUser, User
 from django.core.cache import cache
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
 from django.urls import reverse
 
+from accounts.models import Role
+from cctv.models import TableZone
 from core.consumers import LiveConsumer
 from core.testutils import (CLEAN_CHECK, GUESTS_LEFT_CHECK, TEST_PASSWORD, at, make_manager, make_receptionist,
                             make_restaurant, make_table, make_waiter)
@@ -401,9 +403,33 @@ class SeedAndPwaTests(TestCase):
     def test_seed_creates_demo_and_is_repeatable(self):
         call_command("seed_demo", stdout=StringIO())
         call_command("seed_demo", stdout=StringIO())
-        self.assertEqual(RestaurantTable.objects.count(), 20)
-        self.assertEqual(WaiterTask.objects.filter(status=WaiterTask.Status.IN_PROGRESS).count(), 1)
-        self.assertGreater(Reservation.objects.filter(status=Reservation.Status.COMPLETED).count(), 30)
+        # Two restaurants, one per demo video: 6 tables, 2 waiters and a zoned camera each; one manager runs both.
+        from tables.models import Restaurant
+        self.assertEqual(sorted(Restaurant.objects.values_list("name", flat=True)), ["The Copper Fork", "The Corner Kitchen"])
+        for restaurant in Restaurant.objects.all():
+            self.assertEqual(RestaurantTable.objects.filter(restaurant=restaurant).count(), 6)
+            self.assertEqual(User.objects.filter(profile__role=Role.WAITER, profile__restaurant=restaurant).count(), 2)
+            self.assertEqual(TableZone.objects.filter(camera__restaurant=restaurant).count(), 6)
+        manager = User.objects.get(username="manager_demo")
+        self.assertEqual(manager.profile.restaurant.name, "The Copper Fork")
+        self.assertEqual(list(manager.profile.other_restaurants.values_list("name", flat=True)), ["The Corner Kitchen"])
+        # Nothing invented: every booking, task and inspection comes from using the app or the cameras.
+        self.assertFalse(Reservation.objects.exists())
+        self.assertFalse(WaiterTask.objects.exists())
+        self.assertFalse(TableInspection.objects.exists())
+
+    @override_settings(DEBUG=True, DEMO_PASSWORD="Demo-pass-123")
+    def test_clear_history_keeps_setup_and_frees_tables(self):
+        from tables import services as table_services
+        from tables.models import TableStatusHistory
+        call_command("seed_demo", stdout=StringIO())
+        table = RestaurantTable.objects.filter(restaurant__slug="copper-fork").first()
+        table_services.change_table_state(table, source=TableStatusHistory.Source.OVERRIDE, is_occupied=True)
+        call_command("seed_demo", "--clear-history", stdout=StringIO())
+        table.refresh_from_db()
+        self.assertFalse(table.is_occupied)
+        self.assertFalse(TableStatusHistory.objects.exclude(source=TableStatusHistory.Source.SETUP).exists())
+        self.assertEqual(TableZone.objects.count(), 12)
 
     def test_manifest_and_service_worker(self):
         self.assertEqual(self.client.get("/manifest.webmanifest").json()["name"], "RestaurantSpy")

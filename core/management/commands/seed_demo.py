@@ -2,14 +2,21 @@
 Demo data for RestaurantSpy (DEBUG only).
 
     python manage.py seed_demo           # create anything that is missing
-    python manage.py seed_demo --reset   # wipe the demo restaurant's data first
+    python manage.py seed_demo --reset   # wipe the demo restaurants' data first
+    python manage.py seed_demo --clear-history   # keep setup, forget everything recorded so far
 
-One restaurant ("The Copper Fork"), 3 sections, 20 tables, 1 manager, 4 waiters,
-2 receptionists, a realistic live floor, today's bookings, one open task and a
-week of history (seated bookings, completed tasks, inspections) for the reports.
+Two restaurants, each built from its own CCTV video in cctv/demo/ (6 four-seat tables, T1-T3 at the
+back and T4-T6 at the front, left to right, and the 2 staff seen in the video):
+
+  The Copper Fork   restaurant_cctv.mp4    Wasim (T1, T4, T5) and Wren (T2, T3, T6)
+  The Corner Kitchen restaurant_6tables.mp4 Kabir (T1, T2, T4) and Kiran (T3, T5, T6)
+
+One manager (Meera) runs both and switches between them on the Cameras page. Each restaurant has
+its own receptionist(s). Nothing is invented: no past bookings, tasks or inspections. Every figure in
+the app (live floor, occupancy, peak hours, staffing, turnover) comes from what each "Main hall"
+camera records as it plays its video with a zone per table: `python manage.py run_cameras`.
 """
-import random
-from datetime import timedelta
+from pathlib import Path
 
 from django.conf import settings
 from django.contrib.auth.models import User
@@ -19,116 +26,132 @@ from django.utils import timezone
 
 from accounts.models import Role
 from cctv.models import Camera, TableZone
-from inspections import services as inspections
 from inspections.models import TableInspection
 from notifications.models import Notification
-from reservations import services as bookings
-from reservations.models import Reservation
-from tables import services as tables
+from reservations.models import Reservation, WaitlistEntry
 from tables.models import Cleanliness, Restaurant, RestaurantSection, RestaurantTable, TableStatusHistory
-from tasks import services as tasks
 from tasks.models import WaiterTask
 
-SLUG = "copper-fork"
-DEMO_USERS = [
-    # username, first, last, role
-    ("manager_demo", "Meera", "Manager", Role.MANAGER),
-    ("waiter_demo", "Wasim", "Waiter", Role.WAITER),
-    ("waiter2_demo", "Wren", "Waiter", Role.WAITER),
-    ("waiter3_demo", "Wiktor", "Waiter", Role.WAITER),
-    ("waiter4_demo", "Wanda", "Waiter", Role.WAITER),
-    ("reception_demo", "Riya", "Reception", Role.RECEPTIONIST),
-    ("reception2_demo", "Rohan", "Reception", Role.RECEPTIONIST),
+DEMO_DIR = Path(settings.BASE_DIR) / "cctv" / "demo"
+MANAGER = ("manager_demo", "Meera", "Manager")
+RESTAURANTS = [
+    {
+        "slug": "copper-fork", "name": "The Copper Fork", "address": "14 Lake Road",
+        "video": DEMO_DIR / "restaurant_cctv.mp4",
+        # username, first, last, role
+        "staff": [("waiter_demo", "Wasim", "Waiter", Role.WAITER), ("waiter2_demo", "Wren", "Waiter", Role.WAITER),
+                  ("reception_demo", "Riya", "Reception", Role.RECEPTIONIST),
+                  ("reception2_demo", "Rohan", "Reception", Role.RECEPTIONIST)],
+        "tables": {1: "waiter_demo", 2: "waiter2_demo", 3: "waiter2_demo",
+                   4: "waiter_demo", 5: "waiter_demo", 6: "waiter2_demo"},
+        # Each table's area in the video (fractions of width / height), covering the table and its chairs.
+        "zones": {1: (0.230, 0.312, 0.375, 0.528), 2: (0.434, 0.319, 0.578, 0.549), 3: (0.664, 0.403, 0.867, 0.674),
+                  4: (0.102, 0.535, 0.336, 0.917), 5: (0.336, 0.590, 0.555, 0.979), 6: (0.613, 0.653, 0.816, 0.993)},
+    },
+    {
+        "slug": "corner-kitchen", "name": "The Corner Kitchen", "address": "8 Market Street",
+        "video": DEMO_DIR / "restaurant_6tables.mp4",
+        "staff": [("waiter3_demo", "Kabir", "Waiter", Role.WAITER), ("waiter4_demo", "Kiran", "Waiter", Role.WAITER),
+                  ("reception3_demo", "Neha", "Reception", Role.RECEPTIONIST)],
+        "tables": {1: "waiter3_demo", 2: "waiter3_demo", 3: "waiter4_demo",
+                   4: "waiter3_demo", 5: "waiter4_demo", 6: "waiter4_demo"},
+        "zones": {1: (0.141, 0.257, 0.344, 0.525), 2: (0.395, 0.250, 0.582, 0.535), 3: (0.633, 0.194, 0.852, 0.549),
+                  4: (0.016, 0.528, 0.293, 0.986), 5: (0.344, 0.539, 0.637, 0.986), 6: (0.688, 0.553, 0.973, 0.986)},
+    },
 ]
-SECTIONS = [("Main hall", "Ground floor"), ("Window side", "Ground floor"), ("Terrace", "First floor")]
-# (number, section index, seats)
-TABLES = [(n, 0, 4) for n in range(1, 9)] + [(n, 0, 2) for n in range(9, 13)] \
-    + [(n, 1, 2) for n in range(13, 17)] + [(17, 1, 6), (18, 2, 4), (19, 2, 4), (20, 2, 8)]
-CLEAN = dict(customers_present=False, plates_present=False, glasses_present=False, leftovers_present=False,
-             table_clean=True, chairs_arranged=True, ready_for_next=True)
-LEFT = dict(customers_present=False, plates_present=True, glasses_present=True, leftovers_present=True,
-            table_clean=False, chairs_arranged=False, ready_for_next=False)
-NAMES = ["Sharma", "Patel", "Iyer", "Khan", "Fernandes", "Das", "Mehta", "Nair", "Bose", "Reddy", "Gupta", "Joshi"]
-
+SECTIONS = [("Main hall", "Ground floor")]
+SEATS = 4
 
 class Command(BaseCommand):
-    help = "Create the demo restaurant, staff, tables, bookings, tasks and history (DEBUG only)."
+    help = "Create the demo restaurants, staff, tables and cameras (DEBUG only). No invented history."
 
     def add_arguments(self, parser):
         parser.add_argument("--reset", action="store_true", help="Delete the demo restaurant's data first.")
+        parser.add_argument("--clear-history", action="store_true",
+                            help="Keep restaurants, staff, tables and cameras; delete every booking, task, inspection, "
+                                 "alert and status change so far, and set all tables free and clean.")
 
     def handle(self, *args, **options):
         if not settings.DEBUG:
             raise CommandError("seed_demo only runs with DEBUG=True (it is for local demos).")
         if not settings.DEMO_PASSWORD:
             raise CommandError("DEMO_PASSWORD is empty. Set it in .env first.")
-        self.rng = random.Random(7)
         with transaction.atomic():
             if options["reset"]:
                 self.reset()
-            self.restaurant = self.seed_restaurant()
-            self.users = self.seed_users()
-            self.tables = self.seed_tables()
-            self.seed_camera()
-            if not Reservation.objects.filter(restaurant=self.restaurant).exists():
-                self.seed_history()
-                self.seed_today()
+            manager, restaurants = None, []
+            for config in RESTAURANTS:
+                self.config = config
+                self.restaurant = self.seed_restaurant()
+                restaurants.append(self.restaurant)
+                if manager is None:
+                    manager = self.seed_user(*MANAGER, Role.MANAGER)  # works for the first, also runs the others
+                self.users = {"manager_demo": manager}
+                self.users.update({username: self.seed_user(username, first, last, role)
+                                   for username, first, last, role in config["staff"]})
+                self.tables = self.seed_tables()
+                self.seed_camera()
+                if options["clear_history"]:
+                    self.clear_history()
+            manager.profile.other_restaurants.set(restaurants[1:])
         self.stdout.write(self.style.SUCCESS("Demo data ready."))
-        self.stdout.write(f"  Restaurant: {self.restaurant.name} ({len(self.tables)} tables)")
-        self.stdout.write(f"  Users: {', '.join(u[0] for u in DEMO_USERS)} (password: DEMO_PASSWORD in .env)")
-        self.stdout.write("  Camera: 'Main hall' = webcam 0 with zones for T1-T4. Start it with: python manage.py run_cameras")
-        self.stdout.write(f"  Reservations: {Reservation.objects.filter(restaurant=self.restaurant).count()}, "
-                          f"tasks: {WaiterTask.objects.filter(restaurant=self.restaurant).count()}, "
-                          f"inspections: {TableInspection.objects.filter(table__restaurant=self.restaurant).count()}")
+        self.stdout.write(f"  Manager: {MANAGER[0]} runs {', '.join(r.name for r in restaurants)} (switch on the Cameras page)")
+        for config, restaurant in zip(RESTAURANTS, restaurants):
+            self.stdout.write(f"  {restaurant.name}: 6 tables, camera video {config['video'].name}, staff "
+                              f"{', '.join(u[0] for u in config['staff'])}")
+        self.stdout.write("  Password for all: DEMO_PASSWORD in .env. Start the cameras with: python manage.py run_cameras")
 
     # --- steps -----------------------------------------------------------------
 
     def reset(self):
-        restaurant = Restaurant.objects.filter(slug=SLUG).first()
-        if restaurant:
+        """Delete both demo restaurants: their records first, then the staff, then the restaurants
+        (the manager works across both, so no restaurant can go before the other's records are gone)."""
+        restaurants = list(Restaurant.objects.filter(slug__in=[config["slug"] for config in RESTAURANTS]))
+        for restaurant in restaurants:
             for photo_inspection in TableInspection.objects.filter(table__restaurant=restaurant):
                 for photo in photo_inspection.photos.all():
                     photo.image.delete(save=False)
             Notification.objects.filter(restaurant=restaurant).delete()
             TableInspection.objects.filter(table__restaurant=restaurant).delete()
             WaiterTask.objects.filter(restaurant=restaurant).delete()
+            WaitlistEntry.objects.filter(restaurant=restaurant).delete()
             Reservation.objects.filter(restaurant=restaurant).delete()
             Camera.objects.filter(restaurant=restaurant).delete()
             RestaurantTable.objects.filter(restaurant=restaurant).delete()
-            User.objects.filter(username__in=[u[0] for u in DEMO_USERS]).delete()
+        usernames = [MANAGER[0]] + [u[0] for config in RESTAURANTS for u in config["staff"]]
+        User.objects.filter(username__in=usernames).delete()
+        User.objects.filter(profile__restaurant__in=restaurants).delete()  # any other staff added in the app
+        for restaurant in restaurants:
+            restaurant.sections.all().delete()
             restaurant.delete()
         self.stdout.write("Existing demo data deleted.")
 
     def seed_restaurant(self):
         restaurant, _ = Restaurant.objects.get_or_create(
-            slug=SLUG, defaults={"name": "The Copper Fork", "address": "14 Lake Road"}
+            slug=self.config["slug"], defaults={"name": self.config["name"], "address": self.config["address"]}
         )
         for order, (name, floor) in enumerate(SECTIONS, start=1):
             RestaurantSection.objects.get_or_create(restaurant=restaurant, name=name, defaults={"floor": floor, "sort_order": order})
         return restaurant
 
-    def seed_users(self):
-        users = {}
-        for username, first, last, role in DEMO_USERS:
-            user, created = User.objects.get_or_create(
-                username=username, defaults={"first_name": first, "last_name": last, "email": f"{username}@example.com"}
-            )
-            if created:
-                user.set_password(settings.DEMO_PASSWORD)
-                user.save()
-            user.profile.role, user.profile.restaurant = role, self.restaurant
-            user.profile.save()
-            users[username] = user
-        return users
+    def seed_user(self, username, first, last, role):
+        user, created = User.objects.get_or_create(
+            username=username, defaults={"first_name": first, "last_name": last, "email": f"{username}@example.com"}
+        )
+        if created:
+            user.set_password(settings.DEMO_PASSWORD)
+            user.save()
+        user.profile.role, user.profile.restaurant = role, self.restaurant
+        user.profile.save()
+        return user
 
     def seed_tables(self):
-        sections = list(self.restaurant.sections.order_by("sort_order"))
-        waiters = [self.users[u] for u in ("waiter_demo", "waiter2_demo", "waiter3_demo", "waiter4_demo")]
+        section = self.restaurant.sections.order_by("sort_order").first()
         result = {}
-        for number, section_index, seats in TABLES:
+        for number, waiter in self.config["tables"].items():
             table, created = RestaurantTable.objects.get_or_create(
                 restaurant=self.restaurant, number=number,
-                defaults={"section": sections[section_index], "capacity": seats, "assigned_waiter": waiters[(number - 1) // 5]},
+                defaults={"section": section, "capacity": SEATS, "assigned_waiter": self.users[waiter]},
             )
             if created:
                 TableStatusHistory.objects.create(table=table, to_status="READY", is_occupied=False, cleanliness=Cleanliness.CLEAN,
@@ -136,116 +159,39 @@ class Command(BaseCommand):
             result[number] = table
         return result
 
-    def backdate(self, model, pk, **fields):
-        """Rewrite timestamps the services set to now(), so history looks like it happened in the past."""
-        model.objects.filter(pk=pk).update(**fields)
-
-    def seed_history(self):
-        """Seven days of seated bookings, each followed by a cleaning task and inspection."""
-        manager, reception = self.users["manager_demo"], self.users["reception_demo"]
-        waiters = [self.users[u] for u in ("waiter_demo", "waiter2_demo", "waiter3_demo", "waiter4_demo")]
-        today = timezone.localdate()
-        for day_offset in range(7, 0, -1):
-            day = today - timedelta(days=day_offset)
-            for _ in range(self.rng.randint(9, 15)):
-                table = self.rng.choice(list(self.tables.values()))
-                hour = self.rng.choice([12, 13, 13, 14, 19, 19, 20, 20, 21])
-                start = timezone.make_aware(timezone.datetime.combine(day, timezone.datetime.min.time())) + timedelta(hours=hour, minutes=self.rng.choice([0, 15, 30, 45]))
-                end = start + timedelta(minutes=90)
-                if bookings.conflicts(table, start, end).exists():
-                    continue
-                party = self.rng.randint(1, table.capacity)
-                waiter = table.assigned_waiter or waiters[0]
-                arrived = start + timedelta(minutes=self.rng.randint(-5, 10))
-                seated = arrived + timedelta(minutes=self.rng.randint(0, 12))
-                left = seated + timedelta(minutes=self.rng.randint(45, 100))
-                reservation = Reservation.objects.create(
-                    restaurant=self.restaurant, table=table, customer_name=self.rng.choice(NAMES), phone="98765 00000",
-                    party_size=party, start_at=start, end_at=end, status=Reservation.Status.COMPLETED,
-                    created_by=reception, created_at=start - timedelta(days=1), confirmed_at=start - timedelta(days=1),
-                    arrived_at=arrived, seated_at=seated, completed_at=left,
-                )
-                reservation.history.create(to_status="CONFIRMED", changed_by=reception, created_at=reservation.created_at)
-                reservation.history.create(from_status="CONFIRMED", to_status="SEATED", changed_by=reception, created_at=seated)
-                reservation.history.create(from_status="SEATED", to_status="COMPLETED", changed_by=reception, created_at=left)
-                # Audit rows so occupancy can be rebuilt for the reports.
-                TableStatusHistory.objects.create(table=table, from_status="READY", to_status="OCCUPIED", is_occupied=True,
-                                                  cleanliness=Cleanliness.CLEAN, is_blocked=False,
-                                                  source=TableStatusHistory.Source.RESERVATION, changed_by=reception,
-                                                  note=f"{reservation.reference} seated", created_at=seated)
-                TableStatusHistory.objects.create(table=table, from_status="OCCUPIED", to_status="VACANT_NEEDS_CLEARING",
-                                                  is_occupied=False, cleanliness=Cleanliness.NEEDS_CLEARING, is_blocked=False,
-                                                  source=TableStatusHistory.Source.INSPECTION, changed_by=waiter,
-                                                  note="Guests left", created_at=left)
-                TableInspection.objects.create(table=table, inspector=waiter, created_at=left, resulting_status="VACANT_NEEDS_CLEARING", **LEFT)
-                assigned = left + timedelta(minutes=1)
-                started = assigned + timedelta(minutes=self.rng.randint(1, 8))
-                done = started + timedelta(minutes=self.rng.randint(4, 14))
-                task = WaiterTask.objects.create(
-                    restaurant=self.restaurant, table=table, task_type=WaiterTask.TaskType.FULL_RESET,
-                    priority=self.rng.choice(["NORMAL", "NORMAL", "HIGH"]), status=WaiterTask.Status.COMPLETED,
-                    assigned_to=waiter, created_by=manager, created_at=assigned, assigned_at=assigned,
-                    accepted_at=started, started_at=started, completed_at=done, due_at=assigned + timedelta(minutes=15),
-                    completion_remarks="Reset for the next guests",
-                )
-                task.history.create(action="CREATED", to_status="OPEN", changed_by=manager, created_at=assigned)
-                task.history.create(action="ASSIGNED", from_status="OPEN", to_status="ASSIGNED", changed_by=manager, created_at=assigned)
-                task.history.create(action="STARTED", from_status="ASSIGNED", to_status="IN_PROGRESS", changed_by=waiter, created_at=started)
-                task.history.create(action="COMPLETED", from_status="IN_PROGRESS", to_status="COMPLETED", changed_by=waiter, created_at=done)
-                TableInspection.objects.create(table=table, inspector=waiter, task=task, source=TableInspection.Source.TASK,
-                                               created_at=done, resulting_status="READY", **CLEAN)
-                TableStatusHistory.objects.create(table=table, from_status="CLEANING_IN_PROGRESS", to_status="READY", is_occupied=False,
-                                                  cleanliness=Cleanliness.CLEAN, is_blocked=False, source=TableStatusHistory.Source.TASK,
-                                                  changed_by=waiter, note=f"{task.task_code}", created_at=done)
-        # Tables were created "a week ago".
-        RestaurantTable.objects.filter(restaurant=self.restaurant).update(status_updated_at=timezone.now() - timedelta(hours=2))
-
-    def seed_today(self):
-        """A live floor for the demo: occupied, dirty, cleaning, blocked and booked tables."""
-        manager, reception = self.users["manager_demo"], self.users["reception_demo"]
+    def clear_history(self):
+        """Forget everything recorded so far; the cameras start the history again from the video."""
+        restaurant = self.restaurant
+        for inspection in TableInspection.objects.filter(table__restaurant=restaurant):
+            for photo in inspection.photos.all():
+                photo.image.delete(save=False)
+        Notification.objects.filter(restaurant=restaurant).delete()
+        TableInspection.objects.filter(table__restaurant=restaurant).delete()
+        WaiterTask.objects.filter(restaurant=restaurant).delete()
+        WaitlistEntry.objects.filter(restaurant=restaurant).delete()
+        Reservation.objects.filter(restaurant=restaurant).delete()
+        TableStatusHistory.objects.filter(table__restaurant=restaurant).exclude(source=TableStatusHistory.Source.SETUP).delete()
         now = timezone.now()
-        t = self.tables
-
-        # Seated guests at T1, T3, T14 (walk-ins and a booking that arrived).
-        for number, party in ((1, 4), (3, 2), (14, 2)):
-            bookings.seat_walk_in(restaurant=self.restaurant, table=t[number], party_size=party,
-                                  customer_name=self.rng.choice(NAMES), created_by=reception)
-        # T12: guests just left - dishes on the table (the demo's "Table 12" story starts here).
-        inspections.record_inspection(t[12], t[12].assigned_waiter, remarks="Guests left, two plates and glasses", **LEFT)
-        # T5: cleaning required (dishes cleared by a camera detection, not yet cleaned).
-        inspections.record_inspection(t[5], t[5].assigned_waiter, **LEFT)
-        inspections.record_detection(t[5], customers_present=False, dishes_present=False, confidence=0.91,
-                                     device_id="cam-hall-2")
-        # T7: cleaning in progress by waiter_demo.
-        inspections.record_inspection(t[7], t[7].assigned_waiter, **LEFT)
-        task = tasks.create_task(table=t[7], task_type=WaiterTask.TaskType.FULL_RESET, priority="HIGH",
-                                 created_by=manager, assignee=t[7].assigned_waiter)
-        tasks.start(task, user=t[7].assigned_waiter)
-        # T20: blocked.
-        tables.set_blocked(t[20], blocked=True, reason="Private party set-up until 18:00", user=manager)
-        # Bookings: one in the hold window (T17 reserved), others later today and tomorrow.
-        local_now = timezone.localtime(now)
-        bookings.create_reservation(restaurant=self.restaurant, table=t[17], customer_name="Kapoor", phone="98200 11223",
-                                    party_size=5, start_at=now + timedelta(minutes=20), created_by=reception, remarks="Birthday")
-        for number, hours, party, name in ((2, 3, 4, "Verma"), (18, 4, 3, "D'Souza"), (9, 5, 2, "Rao")):
-            bookings.create_reservation(restaurant=self.restaurant, table=t[number], customer_name=name, phone="98100 55667",
-                                        party_size=party, start_at=now + timedelta(hours=hours), created_by=reception)
-        tomorrow_7pm = timezone.make_aware(timezone.datetime.combine(local_now.date() + timedelta(days=1), timezone.datetime.min.time())) + timedelta(hours=19)
-        bookings.create_reservation(restaurant=self.restaurant, table=t[8], customer_name="Menon", phone="98300 99887",
-                                    party_size=4, start_at=tomorrow_7pm, created_by=reception)
-        # Notifications created while seeding are noise for the demo accounts.
-        Notification.objects.filter(restaurant=self.restaurant).delete()
+        RestaurantTable.objects.filter(restaurant=restaurant).update(
+            is_occupied=False, cleanliness=Cleanliness.CLEAN, is_blocked=False, block_reason="", occupied_since=None,
+            dirty_since=None, last_inspected_at=None,
+            served_at=None, waiter_alert_at=None, status_updated_at=now)
+        self.stdout.write(f"  {restaurant.name}: history cleared, all tables free and clean.")
 
     def seed_camera(self):
-        """One camera on the first webcam (device 0) with a 2x2 grid of zones for T1-T4. Edit the source under Settings."""
-        camera, created = Camera.objects.get_or_create(
+        """The "Main hall" camera plays the demo video (falls back to webcam 0 if the file is missing)
+        with one zone per table. Low confidence because plates and cups are small from the ceiling."""
+        video = self.config["video"]
+        has_video = video.exists()
+        source = dict(source_type=Camera.SourceType.FILE, source=str(video)) if has_video \
+            else dict(source_type=Camera.SourceType.DEVICE, source="0")
+        camera, _ = Camera.objects.update_or_create(
             restaurant=self.restaurant, name="Main hall",
-            defaults={"source_type": Camera.SourceType.DEVICE, "source": "0", "detection_interval_seconds": 2},
+            defaults={**source, "detection_interval_seconds": 1, "min_confidence": "0.20", "frames_to_confirm": 2},
         )
-        if created:
-            grid = {1: [[0.02, 0.02], [0.49, 0.02], [0.49, 0.49], [0.02, 0.49]],
-                    2: [[0.51, 0.02], [0.98, 0.02], [0.98, 0.49], [0.51, 0.49]],
-                    3: [[0.02, 0.51], [0.49, 0.51], [0.49, 0.98], [0.02, 0.98]],
-                    4: [[0.51, 0.51], [0.98, 0.51], [0.98, 0.98], [0.51, 0.98]]}
-            for number, points in grid.items():
-                TableZone.objects.create(camera=camera, table=self.tables[number], points=points)
+        camera.zones.exclude(table__in=self.tables.values()).delete()
+        for number, (x1, y1, x2, y2) in self.config["zones"].items():
+            TableZone.objects.update_or_create(camera=camera, table=self.tables[number],
+                                               defaults={"points": [[x1, y1], [x2, y1], [x2, y2], [x1, y2]]})
+        if not has_video:
+            self.stdout.write(self.style.WARNING(f"Demo video not found at {video}; the camera uses webcam 0."))

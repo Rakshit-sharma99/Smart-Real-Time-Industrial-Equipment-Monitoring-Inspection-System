@@ -68,6 +68,9 @@ def attention_items(restaurant, tables):
                 person_name(table.assigned_waiter))
         elif task is not None and task.status == WaiterTask.Status.ASSIGNED and not task.accepted_at                 and task.assigned_at and now - task.assigned_at > timedelta(minutes=5):
             add(table, MEDIUM, "task not started", task.assigned_at, "remind", person_name(task.assigned_to), task)
+        if getattr(table, "waiter_late", False):
+            add(table, CRITICAL, "guests waiting for a waiter", table.occupied_since,
+                "call_waiter" if table.assigned_waiter_id else "set_waiter", person_name(table.assigned_waiter))
         if timer and timer["kind"] == "seated" and timer["level"] == "late":
             add(table, HIGH, f"seated over {restaurant.reservation_minutes} min", timer["since"], "open",
                 person_name(table.assigned_waiter))
@@ -102,3 +105,4 @@ def run_periodic_checks(restaurant):
     """
     if cache.add(f"periodic-checks-{restaurant.pk}", True, CHECK_INTERVAL_SECONDS):
         task_services.notify_overdue_tasks(restaurant)
+        table_services.notify_waiting_guests(restaurant)

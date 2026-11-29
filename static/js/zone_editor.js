@@ -99,6 +99,7 @@
   const autoDetectBtn = document.getElementById("zoneAutoDetect");
   if (autoDetectBtn) {
     autoDetectBtn.addEventListener("click", async function () {
+      if (!confirm("Scan the camera picture for tables? Zones it finds replace the matching tables' zones.")) return;
       autoDetectBtn.disabled = true;
       const originalText = autoDetectBtn.innerHTML;
       autoDetectBtn.innerHTML = '<span class="spinner-border spinner-border-sm" role="status"></span> Scanning camera frame...';
