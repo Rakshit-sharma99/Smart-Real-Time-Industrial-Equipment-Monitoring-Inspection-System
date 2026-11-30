@@ -183,7 +183,9 @@ class Command(BaseCommand):
         with one zone per table. Low confidence because plates and cups are small from the ceiling."""
         video = self.config["video"]
         has_video = video.exists()
-        source = dict(source_type=Camera.SourceType.FILE, source=str(video)) if has_video \
+        # Stored relative to the project folder, so the database works wherever the project is copied.
+        relative = video.relative_to(settings.BASE_DIR).as_posix()
+        source = dict(source_type=Camera.SourceType.FILE, source=relative) if has_video \
             else dict(source_type=Camera.SourceType.DEVICE, source="0")
         camera, _ = Camera.objects.update_or_create(
             restaurant=self.restaurant, name="Main hall",

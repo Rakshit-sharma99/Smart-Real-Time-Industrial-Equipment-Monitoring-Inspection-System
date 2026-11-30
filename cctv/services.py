@@ -161,7 +161,7 @@ def demo_video_path(camera):
     """The video file behind a demo camera, or None (live cameras, or a file that is not on this server)."""
     if camera.source_type != Camera.SourceType.FILE:
         return None
-    path = Path(camera.source.strip())
+    path = camera.file_path()
     return path if path.is_file() and path.suffix.lower() in DEMO_VIDEO_TYPES else None
 
 
@@ -260,6 +260,8 @@ def auto_calibrate_zones(camera, frame=None, detector=None):
             frame = cv2.imdecode(nparr, cv2.IMREAD_COLOR)
         else:
             src = camera.source.strip()
+            if camera.source_type == Camera.SourceType.FILE:
+                src = str(camera.file_path())
             src = int(src) if camera.source_type == Camera.SourceType.DEVICE else src
             cap = cv2.VideoCapture(src)
             if cap.isOpened():

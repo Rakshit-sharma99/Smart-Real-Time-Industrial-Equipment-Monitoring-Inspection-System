@@ -83,6 +83,8 @@ class CameraRunner:
 
     def source(self):
         src = self.camera.source.strip()
+        if self.camera.source_type == Camera.SourceType.FILE:
+            return str(self.camera.file_path())
         return int(src) if self.camera.source_type == Camera.SourceType.DEVICE else src
 
     @property
@@ -276,7 +278,7 @@ class CameraRunner:
         if self.timeline is None:
             try:
                 self.timeline = video_timeline.load_or_analyse(
-                    self.camera.source.strip(), self.detector, self.camera.min_confidence, log=self.log)
+                    str(self.camera.file_path()), self.detector, self.camera.min_confidence, log=self.log)
             except (OSError, ValueError) as exc:
                 self.report_offline(f"Cannot analyse the video: {exc}")
                 return

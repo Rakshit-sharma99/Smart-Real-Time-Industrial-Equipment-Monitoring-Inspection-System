@@ -1,6 +1,8 @@
 from datetime import timedelta
+from pathlib import Path
 from urllib.parse import urlsplit, urlunsplit
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models
@@ -74,6 +76,12 @@ class Camera(models.Model):
     @property
     def is_demo(self):
         return self.source_type == self.SourceType.FILE
+
+    def file_path(self):
+        """A video-file source as a full path. Relative paths (e.g. cctv/demo/x.mp4) are relative to the
+        project folder, so a copied project (or its database) works on any machine."""
+        path = Path(self.source.strip())
+        return path if path.is_absolute() else Path(settings.BASE_DIR) / path
 
     @property
     def stale_after(self):
