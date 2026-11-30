@@ -210,7 +210,10 @@ REST_FRAMEWORK = {
     "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
     "PAGE_SIZE": 50,
     "EXCEPTION_HANDLER": "core.api.json_exception_handler",
-    # Per-endpoint limits (views opt in with throttle_scope).
+    # Per-endpoint limits (views opt in with throttle_scope). ScopedRateThrottle
+    # must be listed here or DRF ignores throttle_scope and enforces nothing;
+    # views without a throttle_scope are not limited.
+    "DEFAULT_THROTTLE_CLASSES": ["rest_framework.throttling.ScopedRateThrottle"],
     "DEFAULT_THROTTLE_RATES": {"detections": "120/min", "camera_frames": "600/min", "previews": "900/min", "reservations": "30/min"},
 }
 

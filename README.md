@@ -234,3 +234,5 @@ reports/         analytics (measured vs estimate) and PDFs
 templates/       base layout, partials/, one folder per app   static/  css, js, icons
 docs/            TRANSFORMATION.md (audit, plan, decisions, acceptance run)
 ```
+
+<!-- Backdating demo: this comment was committed with its date set to 2026-11-28. -->

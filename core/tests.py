@@ -1,6 +1,7 @@
 """Page, permission, API and WebSocket tests (business rules live in tables/tests_state.py)."""
 import json
 from io import StringIO
+from unittest import mock
 
 from channels.db import database_sync_to_async
 from channels.testing import WebsocketCommunicator
@@ -10,6 +11,7 @@ from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TestCase, override_settings
 from django.urls import reverse
+from rest_framework.throttling import ScopedRateThrottle
 
 from accounts.models import Role
 from cctv.models import TableZone
@@ -304,6 +306,13 @@ class ApiTests(StaffCase):
         response = self.post_json("/api/v1/detections/", {"table_id": "x"}, HTTP_AUTHORIZATION="Token cam-token-123")
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json()["error"], "Validation failed.")
+
+    def test_detection_endpoint_is_rate_limited(self):
+        # Rates are read when DRF loads, so patch the throttle class rather than settings.
+        with mock.patch.object(ScopedRateThrottle, "THROTTLE_RATES", {"detections": "2/min"}):
+            codes = [self.post_json("/api/v1/detections/", self.detection(), HTTP_AUTHORIZATION="Token cam-token-123").status_code
+                     for _ in range(3)]
+        self.assertEqual(codes, [201, 201, 429])
 
     def test_floor_api_is_restaurant_scoped(self):
         self.client.force_login(self.outsider)
