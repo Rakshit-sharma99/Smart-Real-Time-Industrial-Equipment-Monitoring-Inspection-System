@@ -118,7 +118,7 @@ def create_reservation(*, restaurant, table, customer_name, party_size, start_at
     end_at = end_for(restaurant, start_at, duration_minutes)
     with transaction.atomic():
         # Lock the table row so two receptionists cannot book the same slot at the same moment.
-        table = RestaurantTable.objects.select_for_update().select_related("restaurant").get(pk=table.pk)
+        table = RestaurantTable.objects.select_for_update(of=("self",)).select_related("restaurant").get(pk=table.pk)
         clash = conflicts(table, start_at, end_at).first()
         if clash:
             raise BookingConflict({"table": (
@@ -170,11 +170,11 @@ def change_status(reservation, to_status, user, note=""):
     """Move a booking along the workflow. Seating and completing also update the table."""
     check_booking_staff(user)
     with transaction.atomic():
-        reservation = Reservation.objects.select_for_update().select_related("table", "restaurant").get(pk=reservation.pk)
+        reservation = Reservation.objects.select_for_update(of=("self",)).select_related("table", "restaurant").get(pk=reservation.pk)
         from_status = reservation.status
         if (from_status, to_status) not in TRANSITIONS:
             raise ValidationError(f"A booking cannot move from {Status(from_status).label} to {Status(to_status).label}.")
-        table = RestaurantTable.objects.select_for_update().select_related("restaurant").get(pk=reservation.table_id)
+        table = RestaurantTable.objects.select_for_update(of=("self",)).select_related("restaurant").get(pk=reservation.table_id)
         before = table_services.status_of(table)
         now = timezone.now()
 

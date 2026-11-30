@@ -238,7 +238,7 @@ def change_table_state(table, *, source, user=None, note="", is_occupied=None, c
     transaction pass the status the table had before that change.
     """
     with transaction.atomic():
-        table = RestaurantTable.objects.select_for_update().select_related("restaurant").get(pk=table.pk)
+        table = RestaurantTable.objects.select_for_update(of=("self",)).select_related("restaurant").get(pk=table.pk)
         if before is None:
             before = status_of(table)
         changed = False
@@ -351,7 +351,7 @@ def assign_waiter(table, waiter, *, user):
         if get_role(waiter) != Role.WAITER or waiter.profile.restaurant_id != table.restaurant_id:
             raise ValidationError({"waiter": "Choose a waiter of this restaurant."})
     with transaction.atomic():
-        table = RestaurantTable.objects.select_for_update().select_related("restaurant").get(pk=table.pk)
+        table = RestaurantTable.objects.select_for_update(of=("self",)).select_related("restaurant").get(pk=table.pk)
         table.assigned_waiter = waiter
         table.save(update_fields=["assigned_waiter", "updated_at"])
         name = (waiter.get_full_name() or waiter.username) if waiter else "nobody"
@@ -365,7 +365,7 @@ def set_active(table, *, active, user):
     if not active and table.reservations.active().filter(end_at__gt=timezone.now()).exists():
         raise ValidationError("Cancel or move the upcoming reservations of this table first.")
     with transaction.atomic():
-        table = RestaurantTable.objects.select_for_update().select_related("restaurant").get(pk=table.pk)
+        table = RestaurantTable.objects.select_for_update(of=("self",)).select_related("restaurant").get(pk=table.pk)
         before = status_of(table)
         table.is_active = active
         table.save(update_fields=["is_active", "updated_at"])

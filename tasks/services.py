@@ -74,7 +74,7 @@ def check_waiter(task, waiter):
 
 
 def locked(task):
-    return WaiterTask.objects.select_for_update().select_related("table", "restaurant").get(pk=task.pk)
+    return WaiterTask.objects.select_for_update(of=("self",)).select_related("table", "restaurant").get(pk=task.pk)
 
 
 def history(task, action, user, from_status, note=""):

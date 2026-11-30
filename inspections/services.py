@@ -110,7 +110,7 @@ def record_detection(table, *, customers_present, dishes_present=None, confidenc
     applied = confidence is None or confidence >= settings.DETECTION_MIN_CONFIDENCE
     auto_vacant = auto_mark_clean or getattr(settings, "AI_AUTO_VACANT", False)
     with transaction.atomic():
-        table = type(table).objects.select_for_update().select_related("restaurant", "assigned_waiter").get(pk=table.pk)
+        table = type(table).objects.select_for_update(of=("self",)).select_related("restaurant", "assigned_waiter").get(pk=table.pk)
         was_occupied = table.is_occupied
         # Empty with dishes already? (Dishes while guests are still eating don't count: that is no job yet.)
         was_left_dirty = table.cleanliness == Cleanliness.NEEDS_CLEARING and not table.is_occupied
