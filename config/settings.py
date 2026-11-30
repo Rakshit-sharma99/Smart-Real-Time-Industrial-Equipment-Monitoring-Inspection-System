@@ -49,6 +49,11 @@ ALLOWED_HOSTS = env_list("ALLOWED_HOSTS", "localhost,127.0.0.1")
 CSRF_TRUSTED_ORIGINS = env_list(
     "CSRF_TRUSTED_ORIGINS", "http://localhost:8000,http://127.0.0.1:8000"
 )
+# Render sets RENDER_EXTERNAL_HOSTNAME (e.g. restaurantspy.onrender.com): trust it automatically.
+RENDER_HOST = os.getenv("RENDER_EXTERNAL_HOSTNAME", "").strip()
+if RENDER_HOST:
+    ALLOWED_HOSTS.append(RENDER_HOST)
+    CSRF_TRUSTED_ORIGINS.append(f"https://{RENDER_HOST}")
 
 INSTALLED_APPS = [
     # daphne must come first so "manage.py runserver" serves ASGI (WebSockets).
@@ -74,6 +79,8 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    # Serves the collected static files when DEBUG=False (no Nginx needed on a small host).
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -122,6 +129,11 @@ DATABASES = {
         },
     }
 }
+# A hosted deployment gives a PostgreSQL URL instead (postgres://user:pass@host:5432/name).
+if os.getenv("DATABASE_URL", "").strip():
+    import dj_database_url
+
+    DATABASES["default"] = dj_database_url.parse(os.environ["DATABASE_URL"], conn_max_age=60)
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
@@ -168,6 +180,19 @@ USE_TZ = True
 STATIC_URL = "/static/"
 STATICFILES_DIRS = [BASE_DIR / "static"]
 STATIC_ROOT = BASE_DIR / "staticfiles"
+STORAGES = {
+    "default": {"BACKEND": "django.core.files.storage.FileSystemStorage"},
+    # Compressed copies, no hashed names: a template that names a missing file still renders.
+    "staticfiles": {"BACKEND": "whitenoise.storage.CompressedStaticFilesStorage"},
+}
+
+# Behind a hosting proxy (Render) that ends HTTPS: trust its header and use secure cookies.
+if env_bool("BEHIND_HTTPS_PROXY", default=bool(RENDER_HOST)):
+    # No SECURE_SSL_REDIRECT: Render already redirects http to https, and the camera worker on the
+    # same machine talks to the server over plain http://127.0.0.1.
+    SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    SESSION_COOKIE_SECURE = True
+    CSRF_COOKIE_SECURE = True
 
 # Uploaded table inspection photos live here. There is deliberately no public
 # MEDIA_URL route: photos are served by a permission-checked view.
@@ -234,8 +259,12 @@ COLLEGE_NAME = os.getenv("COLLEGE_NAME", "")
 TEAM_NAMES = os.getenv("TEAM_NAMES", "")
 
 # Base URL encoded into table QR codes ({SITE_BASE_URL}/t/<public_id>/).
-SITE_BASE_URL = os.getenv("SITE_BASE_URL", "http://127.0.0.1:8000").rstrip("/")
+SITE_BASE_URL = os.getenv(
+    "SITE_BASE_URL", f"https://{RENDER_HOST}" if RENDER_HOST else "http://127.0.0.1:8000"
+).rstrip("/")
 DEMO_PASSWORD = os.getenv("DEMO_PASSWORD", "").strip()
+# seed_demo normally refuses to run without DEBUG; a hosted demo turns this on.
+ALLOW_DEMO_SEED = env_bool("ALLOW_DEMO_SEED", default=False)
 
 # Shared secret for the camera / computer-vision detection API (POST /api/v1/detections/).
 # No vision model ships with this project; the endpoint is the integration point.

@@ -210,6 +210,14 @@ The 16 acceptance items from the specification were also run in three live brows
 
 `DEBUG=False` with a real `SECRET_KEY` (the app refuses to start without one), HTTPS with secure cookies and HSTS, PostgreSQL, the Redis channel layer (`channels-redis`) for several server processes, `collectstatic` behind Nginx/WhiteNoise, private object storage for photos, a scheduler for `check_overdue_tasks`, run the video worker as a service (one per camera group) with a GPU-capable detector, and keep camera credentials in a secrets store.
 
+## 13a. Deploying to Render (free)
+
+`render.yaml` sets up one free web service and one free PostgreSQL database. In Render: **New > Blueprint**, pick this repository, enter a `DEMO_PASSWORD`, and apply. The service installs `requirements-render.txt` (no PyTorch: too big for the free plan), then `scripts/render_start.sh` migrates, runs `seed_demo` (allowed by `ALLOW_DEMO_SEED=true`), starts the camera worker in the background and serves the site with Daphne.
+
+On the server the worker runs with `CCTV_REPLAY_ONLY=true`: the demo videos are replayed from the analyses shipped next to them (`cctv/demo/*.timeline.json`, made once with YOLO), so the tables change exactly as they do locally. Live cameras and the *Auto-Detect Tables (AI)* button need the AI model and only work on a machine with `requirements.txt` installed. After changing a demo video, run `run_cameras` locally once and copy the new file from `media/cctv_cache/` to `cctv/demo/<video name>.timeline.json`.
+
+Free-plan limits: the service sleeps after 15 minutes without visitors (the first visit then takes about a minute), and Render's free database expires after 30 days.
+
 ## 14. Layout
 
 ```

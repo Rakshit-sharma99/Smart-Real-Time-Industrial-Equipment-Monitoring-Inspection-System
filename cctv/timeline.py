@@ -36,6 +36,19 @@ def cache_file(video_path, detector, min_confidence):
     return Path(settings.MEDIA_ROOT) / "cctv_cache" / f"{hashlib.sha1(key.encode()).hexdigest()}.json"
 
 
+def shipped_timeline(video_path):
+    """A ready analysis stored next to the video (<name>.timeline.json), made once with YOLO on a dev
+    machine. It lets a server without the AI model (for example a small cloud host) replay the demo
+    videos with the same table states."""
+    path = Path(video_path).with_suffix(".timeline.json")
+    if not path.exists():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
 def analyse(video_path, detector, min_confidence, log=lambda text: None):
     """Run the detector over the whole video. Returns the timeline dict (see load_or_analyse)."""
     capture = cv2.VideoCapture(str(video_path))
@@ -68,6 +81,9 @@ def load_or_analyse(video_path, detector, min_confidence, log=lambda text: None)
     {"step", "duration", "width", "height", "samples": [[[label, x1, y1, x2, y2, conf], ...], ...]}
     Read from the cache when this video was already analysed with the same detector settings.
     """
+    shipped = shipped_timeline(video_path)
+    if shipped is not None:
+        return shipped
     path = cache_file(video_path, detector, min_confidence)
     if path.exists():
         try:

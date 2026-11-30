@@ -172,8 +172,25 @@ class UltralyticsDetector:
         return scene.all_occupancy_detections
 
 
+class ReplayDetector:
+    """For hosts without the AI model (CCTV_REPLAY_ONLY=true): recorded demo videos are replayed from the
+    analysis shipped next to each video (cctv/timeline.py), which was made with YOLO, so dishes count.
+    It cannot look at new pictures, so live cameras are not supported in this mode."""
+    name = "Ultralytics YOLO (pre-analysed video)"
+    dishes_supported = True
+    tables_supported = False
+
+    def detect_scene(self, frame, min_confidence=0.5):
+        raise ValueError("This server replays pre-analysed videos only (no AI model installed).")
+
+    def detect(self, frame, min_confidence=0.5):
+        raise ValueError("This server replays pre-analysed videos only (no AI model installed).")
+
+
 def available_detector(prefer_yolo=True):
     """The best detector that can run on this machine."""
+    if os.getenv("CCTV_REPLAY_ONLY", "").strip().lower() in {"1", "true", "yes", "on"}:
+        return ReplayDetector()
     if prefer_yolo:
         try:
             return UltralyticsDetector()

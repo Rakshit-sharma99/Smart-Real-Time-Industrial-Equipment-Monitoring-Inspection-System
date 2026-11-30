@@ -72,8 +72,8 @@ class Command(BaseCommand):
                                  "alert and status change so far, and set all tables free and clean.")
 
     def handle(self, *args, **options):
-        if not settings.DEBUG:
-            raise CommandError("seed_demo only runs with DEBUG=True (it is for local demos).")
+        if not (settings.DEBUG or settings.ALLOW_DEMO_SEED):
+            raise CommandError("seed_demo only runs with DEBUG=True, or ALLOW_DEMO_SEED=true for a hosted demo.")
         if not settings.DEMO_PASSWORD:
             raise CommandError("DEMO_PASSWORD is empty. Set it in .env first.")
         with transaction.atomic():

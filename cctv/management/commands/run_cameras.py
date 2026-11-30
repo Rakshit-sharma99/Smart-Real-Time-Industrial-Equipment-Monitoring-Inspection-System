@@ -36,6 +36,9 @@ JPEG_QUALITY = 70
 MAX_FRAME_WIDTH = 960
 PREVIEW_INTERVAL = 0.15  # seconds between preview pictures (~6 fps); detection keeps its own interval
 LOOP_SLEEP = 0.03
+# Recorded videos: how often a still picture is sent (the browser plays the video itself). A small
+# cloud server sets this high (CCTV_STILL_FRAME_SECONDS=30) to save CPU.
+STILL_FRAME_SECONDS = float(os.getenv("CCTV_STILL_FRAME_SECONDS", "1"))
 
 
 class ApiClient:
@@ -125,6 +128,14 @@ class CameraRunner:
             ok, frame = self.capture.read()
         if ok:
             self.file_pos += 1
+        return frame if ok else None
+
+    def seek_frame(self, now):
+        """Jump straight to the current frame (cheap when stills are rare, e.g. on a small cloud server)."""
+        target = int((now - self.file_started_at) * self.file_fps) % max(1, self.file_frames)
+        self.capture.set(cv2.CAP_PROP_POS_FRAMES, target)
+        ok, frame = self.capture.read()
+        self.file_pos = target + 1 if ok else 0
         return frame if ok else None
 
     @staticmethod
@@ -302,9 +313,9 @@ class CameraRunner:
             "detector": self.detector.name, "detects_dishes": dishes_supported,
             "zones": results, "changes": changes, **self.video_clock(),
         }
-        if now >= self.next_frame_at:  # a still picture once a second (zone editor, auto-detect, fallback)
-            self.next_frame_at = now + 1
-            frame = self.read_frame(now)
+        if now >= self.next_frame_at:  # a still picture now and then (zone editor, auto-detect, fallback)
+            self.next_frame_at = now + STILL_FRAME_SECONDS
+            frame = self.read_frame(now) if STILL_FRAME_SECONDS <= 2 else self.seek_frame(now)
             if frame is not None:
                 frame = self.fit(frame)
                 payload.update(frame_jpeg=self.encode(frame), width=frame.shape[1], height=frame.shape[0])
