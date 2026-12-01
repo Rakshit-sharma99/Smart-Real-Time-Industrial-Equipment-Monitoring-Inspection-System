@@ -21,20 +21,37 @@ TABLE_STATE_KINDS = {Notification.Kind.CLEANING_NEEDED, Notification.Kind.TABLE_
 REPEAT_WINDOW = timedelta(minutes=30)
 
 
+def _filter_recent_table_alerts(users, *, kind, title):
+    """Drop recipients who already have an unread table-state alert with this title."""
+    if not users or kind not in TABLE_STATE_KINDS:
+        return users
+    already_notified = Notification.objects.filter(
+        recipient_id__in=users,
+        kind=kind,
+        title=title,
+        is_read=False,
+        created_at__gte=timezone.now() - REPEAT_WINDOW,
+    ).values_list("recipient_id", flat=True)
+    for pk in set(already_notified):
+        users.pop(pk, None)
+    return users
+
+
 def notify(recipients, *, restaurant, kind, title, message="", link=""):
     """Create one notification per recipient and push it to each of them after commit."""
     users = {user.pk: user for user in recipients if user is not None and user.is_active}
-    if users and kind in TABLE_STATE_KINDS:
-        already = Notification.objects.filter(
-            recipient_id__in=users, kind=kind, title=title, is_read=False,
-            created_at__gte=timezone.now() - REPEAT_WINDOW,
-        ).values_list("recipient_id", flat=True)
-        for pk in set(already):
-            users.pop(pk, None)
+    users = _filter_recent_table_alerts(users, kind=kind, title=title)
     if not users:
         return []
     rows = Notification.objects.bulk_create(
-        Notification(recipient_id=pk, restaurant=restaurant, kind=kind, title=title, message=message, link=link)
+        Notification(
+            recipient_id=pk,
+            restaurant=restaurant,
+            kind=kind,
+            title=title,
+            message=message,
+            link=link,
+        )
         for pk in users
     )
     realtime.publish(
@@ -48,10 +65,12 @@ def notify(recipients, *, restaurant, kind, title, message="", link=""):
 
 
 def notify_roles(restaurant, roles, **kwargs):
+    """Send a notification to every active staff member of `restaurant` in `roles`."""
     return notify(staff_with_roles(restaurant, *roles), restaurant=restaurant, **kwargs)
 
 
 def unread_count(user):
+    """Return the count of unread notifications for `user`."""
     return Notification.objects.filter(recipient=user, is_read=False).count()
 
 

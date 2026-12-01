@@ -49,15 +49,25 @@ TRANSITIONS = {
 }
 
 
+_STATUS_TIMESTAMP_FIELDS = {
+    Status.ARRIVED: "arrived_at",
+    Status.CONFIRMED: "confirmed_at",
+    Status.COMPLETED: "completed_at",
+    Status.CANCELLED: "cancelled_at",
+}
+
+
 class BookingConflict(ValidationError):
     """The table already has an overlapping active booking."""
 
 
 def allowed_next_statuses(reservation):
+    """Return sorted valid target statuses from the reservation's current status."""
     return [to for (frm, to) in sorted(TRANSITIONS) if frm == reservation.status]
 
 
 def end_for(restaurant, start, duration_minutes=None):
+    """Compute booking end timestamp using explicit duration or restaurant default."""
     return start + timedelta(minutes=duration_minutes or restaurant.reservation_minutes)
 
 
@@ -89,6 +99,7 @@ def available_tables(restaurant, *, start, end, party_size, section=None, walk_i
 
 
 def check_booking_staff(user):
+    """Ensure `user` holds a Manager or Receptionist role."""
     if get_role(user) not in BOOKING_ROLES:
         raise PermissionDenied("Only managers and receptionists manage reservations.")
 
@@ -183,16 +194,10 @@ def change_status(reservation, to_status, user, note=""):
                 raise ValidationError(f"{table.label} is not ready for guests ({TableStatus(before).label}).")
             reservation.seated_at = now
             reservation.arrived_at = reservation.arrived_at or now
-        elif to_status == Status.ARRIVED:
-            reservation.arrived_at = now
-        elif to_status == Status.CONFIRMED:
-            reservation.confirmed_at = now
-        elif to_status == Status.COMPLETED:
-            reservation.completed_at = now
-        elif to_status == Status.CANCELLED:
-            reservation.cancelled_at = now
         elif to_status == Status.NO_SHOW and now < reservation.start_at:
             raise ValidationError("A booking can only be marked as no-show after its start time.")
+        elif to_status in _STATUS_TIMESTAMP_FIELDS:
+            setattr(reservation, _STATUS_TIMESTAMP_FIELDS[to_status], now)
 
         reservation.status = to_status
         reservation.save()

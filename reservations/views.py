@@ -1,3 +1,4 @@
+"""Views for the booking desk, door waitlist actions, and reservation details."""
 from datetime import timedelta
 
 from django.contrib import messages
@@ -54,6 +55,7 @@ def search_context(request, form):
 
 
 def desk_context(request, booking_form=None):
+    """Build combined search, booking, upcoming, and floor context for the desk."""
     now = timezone.localtime()
     search_data = request.POST if booking_form is not None else (request.GET if "guests" in request.GET else None)
     search = BookingSearchForm(search_data, restaurant=request.restaurant, initial={
@@ -76,6 +78,7 @@ def back_to_floor(request):
 
 @booking_staff_required
 def desk(request):
+    """Render the unified Floor and booking desk view."""
     from core.floor import floor_screen
     return floor_screen(request)
 
@@ -83,6 +86,7 @@ def desk(request):
 @booking_staff_required
 @require_POST
 def book(request):
+    """Handle booking form submission and show field or conflict errors."""
     form = BookingForm(request.POST, restaurant=request.restaurant)
     if form.is_valid():
         data = form.cleaned_data
@@ -106,6 +110,7 @@ def book(request):
 @booking_staff_required
 @require_POST
 def walk_in(request):
+    """Seat walk-in guests immediately on a ready table."""
     # The service re-checks that the chosen table is Ready right now.
     form = WalkInForm(request.POST, restaurant=request.restaurant, prefix="walkin")
     if form.is_valid():
@@ -130,6 +135,7 @@ def walk_in(request):
 @booking_staff_required
 @require_POST
 def waitlist_add(request):
+    """Add a waiting party to the door queue with a predicted wait quote."""
     form = WaitlistForm(request.POST, prefix="wait")
     if form.is_valid():
         data = form.cleaned_data
@@ -147,6 +153,7 @@ def waitlist_add(request):
 @booking_staff_required
 @require_POST
 def waitlist_seat(request, pk):
+    """Seat a queued waitlist party at the selected table."""
     entry = get_object_or_404(WaitlistEntry, pk=pk, restaurant=request.restaurant)
     table = get_object_or_404(RestaurantTable, pk=request.POST.get("table"), restaurant=request.restaurant)
     try:
@@ -161,6 +168,7 @@ def waitlist_seat(request, pk):
 @booking_staff_required
 @require_POST
 def waitlist_left(request, pk):
+    """Mark a waiting party as having left the queue."""
     entry = get_object_or_404(WaitlistEntry, pk=pk, restaurant=request.restaurant)
     waitlist.left(entry)
     messages.info(request, f"{entry.name} removed from the queue.")
@@ -171,6 +179,7 @@ def waitlist_left(request, pk):
 
 
 def list_context(request):
+    """Filter and paginate reservations for the active restaurant."""
     filter_form = ReservationFilterForm(request.GET or None)
     reservations = filter_form.filter(
         Reservation.objects.for_restaurant(request.restaurant).select_related("table", "created_by")
@@ -181,16 +190,19 @@ def list_context(request):
 
 @booking_staff_required
 def reservation_list(request):
+    """Render the full reservations list page."""
     return render(request, "reservations/list.html", {"page_title": "Reservations", **list_context(request)})
 
 
 @booking_staff_required
 def reservation_list_fragment(request):
+    """Render the live-updating reservation table partial."""
     return render(request, "reservations/_table.html", list_context(request))
 
 
 @booking_staff_required
 def reservation_detail(request, pk):
+    """Display one reservation along with its status history and allowed actions."""
     reservation = get_object_or_404(
         Reservation.objects.for_restaurant(request.restaurant).select_related("table", "created_by"), pk=pk
     )
@@ -205,6 +217,7 @@ def reservation_detail(request, pk):
 @booking_staff_required
 @require_POST
 def change_status(request, pk):
+    """Transition a reservation to a new workflow status and redirect back."""
     reservation = get_object_or_404(Reservation.objects.for_restaurant(request.restaurant), pk=pk)
     to_status = request.POST.get("to_status", "")
     if to_status not in Status.values:

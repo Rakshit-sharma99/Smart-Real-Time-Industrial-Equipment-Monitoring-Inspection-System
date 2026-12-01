@@ -13,6 +13,8 @@ from . import services
 
 
 class AvailabilityQuerySerializer(serializers.Serializer):
+    """Query parameters accepted by the table availability endpoint."""
+
     start_at = serializers.DateTimeField()
     guests = serializers.IntegerField(min_value=1, max_value=30)
     duration = serializers.IntegerField(min_value=15, max_value=360, required=False)
@@ -43,6 +45,8 @@ class AvailabilityView(APIView):
 
 
 class ReservationCreateSerializer(serializers.Serializer):
+    """Payload fields validated when creating a booking via the API."""
+
     table = serializers.IntegerField(help_text="Table number, e.g. 12")
     customer_name = serializers.CharField(max_length=100)
     phone = serializers.CharField(max_length=20)

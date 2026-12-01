@@ -1,10 +1,11 @@
 """
-All JSON API endpoints in one place, mounted at /api/v1/.
+Router for all JSON API endpoints mounted under `/api/v1/`.
 
-Every view is marked login_not_required so that DRF (not the login-redirect
-middleware) answers unauthenticated calls with a JSON error. Each view still
-declares its own authentication and permission classes: browser calls use the
-session + CSRF, camera services use the detection token.
+Endpoints are wrapped with `@login_not_required` so Django REST Framework
+handles unauthenticated requests with JSON 401/403 responses instead of
+LoginRequiredMiddleware redirecting to HTML login. Each view enforces its
+own authentication (session + CSRF for browsers, or detection token for
+camera workers).
 """
 from django.contrib.auth.decorators import login_not_required
 from django.urls import path
@@ -15,22 +16,28 @@ from notifications import views as notification_views
 from reservations import api as reservations_api
 from tables import api as tables_api
 
+app_name = "api"
+
 
 def api_view(view_class):
+    """Wrap a DRF class-based view so LoginRequiredMiddleware skips HTML redirects."""
     return login_not_required(view_class.as_view())
 
 
-app_name = "api"
+_API_ROUTES = (
+    ("detections/", inspections_api.DetectionView, "detections"),
+    ("cameras/<int:pk>/frame/", cctv_api.CameraFrameView, "camera_frame"),
+    ("cameras/<int:pk>/preview/", cctv_api.CameraPreviewView, "camera_preview"),
+    ("cameras/<int:pk>/status/", cctv_api.CameraStatusView, "camera_status"),
+    ("floor/", tables_api.FloorApiView, "floor"),
+    ("tables/lookup/", inspections_api.TableLookupView, "table_lookup"),
+    ("reservations/", reservations_api.ReservationCreateView, "reservations"),
+    ("reservations/availability/", reservations_api.AvailabilityView, "availability"),
+    ("notifications/", notification_views.NotificationListApiView, "notifications"),
+    ("notifications/read/", notification_views.NotificationReadApiView, "notifications_read"),
+)
 
 urlpatterns = [
-    path("detections/", api_view(inspections_api.DetectionView), name="detections"),
-    path("cameras/<int:pk>/frame/", api_view(cctv_api.CameraFrameView), name="camera_frame"),
-    path("cameras/<int:pk>/preview/", api_view(cctv_api.CameraPreviewView), name="camera_preview"),
-    path("cameras/<int:pk>/status/", api_view(cctv_api.CameraStatusView), name="camera_status"),
-    path("floor/", api_view(tables_api.FloorApiView), name="floor"),
-    path("tables/lookup/", api_view(inspections_api.TableLookupView), name="table_lookup"),
-    path("reservations/", api_view(reservations_api.ReservationCreateView), name="reservations"),
-    path("reservations/availability/", api_view(reservations_api.AvailabilityView), name="availability"),
-    path("notifications/", api_view(notification_views.NotificationListApiView), name="notifications"),
-    path("notifications/read/", api_view(notification_views.NotificationReadApiView), name="notifications_read"),
+    path(route, api_view(view_cls), name=name)
+    for route, view_cls, name in _API_ROUTES
 ]

@@ -1,3 +1,4 @@
+"""Data models for table bookings, status audit history, and door waitlist entries."""
 from django.conf import settings
 from django.core.validators import MinValueValidator, RegexValidator
 from django.db import models
@@ -10,7 +11,10 @@ phone_validator = RegexValidator(r"^\+?[0-9][0-9 -]{5,18}$", "Enter a phone numb
 
 
 class ReservationQuerySet(models.QuerySet):
+    """Reusable filters for restaurant-scoped and time-overlapping bookings."""
+
     def for_restaurant(self, restaurant):
+        """Restrict bookings to a single restaurant."""
         return self.filter(restaurant=restaurant)
 
     def active(self):
@@ -23,6 +27,8 @@ class ReservationQuerySet(models.QuerySet):
 
 
 class Reservation(models.Model):
+    """A table booking or walk-in seating occupying a time slot on one table."""
+
     class Status(models.TextChoices):
         PENDING = "PENDING", "Pending"
         CONFIRMED = "CONFIRMED", "Confirmed"
@@ -101,6 +107,8 @@ class Reservation(models.Model):
 
 
 class ReservationHistory(models.Model):
+    """Audit trail entry recording each status transition on a Reservation."""
+
     reservation = models.ForeignKey(Reservation, on_delete=models.CASCADE, related_name="history")
     from_status = models.CharField(max_length=10, choices=Reservation.Status.choices, blank=True)
     to_status = models.CharField(max_length=10, choices=Reservation.Status.choices)
