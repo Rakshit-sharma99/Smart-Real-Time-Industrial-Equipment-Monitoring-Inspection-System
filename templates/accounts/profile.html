@@ -1,59 +1,118 @@
 {% extends "base_settings.html" %}
+{# The signed-in user's own profile page (accounts.views.profile, a ProfileView). Any staff role can open it. #}
+{# Drawn inside the Settings layout. Comments like this are removed on the server and never reach the browser. #}
+{# load ui: our custom filters and tags such as initials, person, when and help (core/templatetags/ui.py). #}
 {% load ui %}
+{# Big heading of the Settings layout. #}
 {% block settings_heading %}My profile{% endblock %}
+{# Grey line under the heading. #}
 {% block settings_subtitle %}How your team sees you on tasks, alerts and reports.{% endblock %}
+{# Main content of the page starts here. #}
 {% block settings_content %}
+{# Top "hero" strip with the user's avatar, name, role and a few numbers. aria-label names the section for screen readers. #}
 <section class="profile-hero" aria-label="Your account">
+  {# Round avatar with the user's initials (the initials filter), e.g. "MM" for Meera Mann. Decorative, so hidden from screen readers. #}
   <span class="avatar avatar-lg" aria-hidden="true">{{ user|initials }}</span>
+  {# min-w-0 lets long names shrink instead of breaking the layout. #}
   <div class="min-w-0">
+    {# Full name, or the username if no name is set (the person filter). user is added to every template by Django's auth context processor. #}
     <p class="profile-name">{{ user|person }}</p>
+    {# Row of small "chips" with facts about the account. #}
     <div class="profile-meta">
+      {# Role label ("Manager", "Waiter", "Receptionist") from our context processor; "No role" if the user has no profile role. #}
       <span class="profile-chip"><i class="bi bi-person-badge" aria-hidden="true"></i>{{ user_role_label|default:"No role" }}</span>
+      {# The login name. #}
       <span class="profile-chip"><i class="bi bi-at" aria-hidden="true"></i>{{ user.username }}</span>
+      {# The restaurant the user is working in right now (set by RestaurantMiddleware). Only shown if there is one. #}
       {% if request.restaurant %}<span class="profile-chip"><i class="bi bi-shop" aria-hidden="true"></i>{{ request.restaurant.name }}</span>{% endif %}
+      {# Managers of several restaurants see how many they run (switchable_restaurants comes from the context processor). #}
       {% if switchable_restaurants %}<span class="profile-chip"><i class="bi bi-buildings" aria-hidden="true"></i>Runs {{ switchable_restaurants|length }} restaurants</span>{% endif %}
+    {# Closes the chip row. #}
     </div>
+  {# Closes the name column. #}
   </div>
+  {# Three small numbers on the right of the hero strip. #}
   <div class="profile-stats">
+    {# The date the account was created, e.g. "26 Nov 2026" (date filter with a format). #}
     <div class="profile-stat"><div class="k">Member since</div><div class="v">{{ user.date_joined|date:"d M Y" }}</div></div>
+    {# Last login time in a friendly form (when filter); "First time" if the user never logged in before. #}
     <div class="profile-stat"><div class="k">Last sign-in</div><div class="v">{% if user.last_login %}{{ user.last_login|when }}{% else %}First time{% endif %}</div></div>
+    {# Unread notification count from the context processor; 0 if missing. #}
     <div class="profile-stat"><div class="k">Unread alerts</div><div class="v">{{ unread_notifications|default:0 }}</div></div>
+  {# Closes the numbers. #}
   </div>
+{# Closes the hero strip. #}
 </section>
 
+{# Bootstrap grid row with spacing (g-4) between its two columns. #}
 <div class="row g-4">
+  {# Left column: 7 of 12 columns on extra-large screens, full width on phones. #}
   <div class="col-xl-7">
+    {# The editable details form. POST + CSRF; novalidate shows Django's error messages. #}
     <form method="post" novalidate class="card h-100 mb-0">
+      {# Card title with the "?" help button. #}
       <div class="card-header"><span class="card-title-wrap">Personal details {% help "profile" %}</span></div>
+      {# Card body with the fields. #}
       <div class="card-body">
+        {# Secret anti-CSRF token; every POST form needs it. #}
         {% csrf_token %}
+        {# Errors that belong to the whole form. #}
         {% include "partials/form_errors.html" %}
+        {# Inner row so the fields sit two per line. #}
         <div class="row">
+          {# Draws every ProfileForm field (first name, last name, email, phone), each in half the width. Role and restaurant are NOT in this form, so a user cannot change them. #}
           {% for field in form %}<div class="col-md-6">{% include "partials/form_field.html" %}</div>{% endfor %}
+        {# Closes the inner row. #}
         </div>
+      {# Closes the card body. #}
       </div>
+      {# Footer with the save button on the right. #}
       <div class="card-footer d-flex justify-content-end">
+        {# Saves the form; the view then shows "Profile saved." and reloads this page. #}
         <button class="btn btn-primary" type="submit"><i class="bi bi-check2" aria-hidden="true"></i> Save my details</button>
+      {# Closes the footer. #}
       </div>
+    {# Closes the form. #}
     </form>
+  {# Closes the left column. #}
   </div>
+  {# Right column: 5 of 12 columns on extra-large screens. #}
   <div class="col-xl-5">
+    {# Read-only account card. #}
     <div class="card h-100 mb-0">
+      {# Card title. #}
       <div class="card-header">Account</div>
+      {# Card body. #}
       <div class="card-body">
+        {# A description list: dt = label, dd = value. These values cannot be edited here (only a manager can change role or restaurant). #}
         <dl class="detail-list mb-4">
+          {# Login name. #}
           <dt>Username</dt><dd>{{ user.username }}</dd>
+          {# Role label, or a dash if there is none. #}
           <dt>Role</dt><dd>{{ user_role_label|default:"—" }}</dd>
+          {# Current restaurant name, or a dash. #}
           <dt>Restaurant</dt><dd>{{ request.restaurant.name|default:"—" }}</dd>
+          {# Email address, or "Not set". #}
           <dt>Email</dt><dd>{{ user.email|default:"Not set" }}</dd>
+        {# Closes the list. #}
         </dl>
+        {# Full-width buttons stacked with a small gap. #}
         <div class="d-grid gap-2">
+          {# Link to the change password page; {% url %} builds the address from its name (accounts:password_change). #}
           <a class="btn btn-outline-secondary" href="{% url 'accounts:password_change' %}"><i class="bi bi-shield-lock" aria-hidden="true"></i> Change my password</a>
+          {# Link to the user's notification inbox. #}
           <a class="btn btn-outline-secondary" href="{% url 'notifications:list' %}"><i class="bi bi-bell" aria-hidden="true"></i> My notifications</a>
+          {# Sign out is a POST form with a CSRF token, not a link: Django's LogoutView only accepts POST, so another site cannot log the user out. #}
           <form method="post" action="{% url 'accounts:logout' %}" class="d-grid">{% csrf_token %}<button class="btn btn-outline-danger" type="submit"><i class="bi bi-box-arrow-right" aria-hidden="true"></i> Sign out</button></form>
+        {# Closes the button stack. #}
         </div>
+      {# Closes the card body. #}
       </div>
+    {# Closes the card. #}
     </div>
+  {# Closes the right column. #}
   </div>
+{# Closes the row. #}
 </div>
+{# Ends the content block. #}
 {% endblock %}

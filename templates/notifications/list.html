@@ -1,34 +1,69 @@
 {% extends "base.html" %}
+{# The full notification inbox (notifications.views.notification_list): the signed-in user's own notifications, 30 per page. #}
+{# Uses the main layout (sidebar + top bar). These comments are removed on the server. #}
+{# load ui gives the "when" filter. #}
 {% load ui %}
+{# Page content. #}
 {% block content %}
+{# Page title row. #}
 <div class="page-header">
+  {# Title and subtitle. #}
   <div>
+    {# Page title. #}
     <h2>Notifications</h2>
+    {# Unread count (from our context processor), e.g. "3 unread". #}
     <p class="subtitle">{{ unread_notifications }} unread</p>
+  {# Closes the title block. #}
   </div>
+  {# The "Mark all as read" button only appears when something is unread. #}
   {% if unread_notifications %}
+  {# POST form with a CSRF token, because it changes data. #}
   <form method="post" action="{% url 'notifications:mark_all_read' %}">{% csrf_token %}
+    {# The button. #}
     <button class="btn btn-outline-secondary" type="submit"><i class="bi bi-check2-all" aria-hidden="true"></i> Mark all as read</button>
+  {# Closes the form. #}
   </form>
+  {# End of the unread check. #}
   {% endif %}
+{# Closes the title row. #}
 </div>
+{# If there are notifications on this page, list them; otherwise show the empty state. #}
 {% if notifications %}
+{# Card around the list. #}
 <div class="card">
+  {# One entry per notification on this page. #}
   {% for n in notifications %}
+  {# Clicking an entry POSTs to notifications:open: it marks it read and redirects to its link (e.g. the booking). #}
   <form method="post" action="{% url 'notifications:open' n.pk %}">{% csrf_token %}
+    {# The entry is the submit button; unread ones are highlighted with the "unread" class. #}
     <button class="notification-item{% if not n.is_read %} unread{% endif %}" type="submit">
+      {# Top line: title on the left, time on the right. #}
       <div class="d-flex justify-content-between gap-2">
+        {# The title. #}
         <span class="n-title">{{ n.title }}</span>
+        {# Friendly time, never wrapped. #}
         <span class="n-meta text-nowrap">{{ n.created_at|when }}</span>
+      {# Closes the top line. #}
       </div>
+      {# Optional message. #}
       {% if n.message %}<div class="small">{{ n.message }}</div>{% endif %}
+      {# The kind as a readable label, e.g. "Reservation created" (get_kind_display). #}
       <div class="n-meta">{{ n.get_kind_display }}</div>
+    {# Closes the button. #}
     </button>
+  {# Closes the form. #}
   </form>
+  {# End of the loop. #}
   {% endfor %}
+{# Closes the card. #}
 </div>
+{# Page numbers (the view uses a Paginator with 30 per page). #}
 {% include "partials/pagination.html" %}
+{# No notifications at all. #}
 {% else %}
+  {# Friendly empty box with a bell icon. #}
   {% include "partials/empty_state.html" with icon="bi-bell" title="No notifications yet" text="You will be told about new tasks, finished cleaning, ready tables and bookings here." %}
+{# End of the if/else. #}
 {% endif %}
+{# Ends the content block. #}
 {% endblock %}

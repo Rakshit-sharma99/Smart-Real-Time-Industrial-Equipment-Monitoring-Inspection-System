@@ -1,34 +1,68 @@
 {% extends "base_settings.html" %}
+{# Staff list (accounts.views.staff_list). Managers only. "staff" = the users of this restaurant, loaded with their profiles in one query (select_related). #}
+{# load ui: our custom filters and tags (initials, help). #}
 {% load ui %}
+{# Heading of the Settings layout. #}
 {% block settings_heading %}Staff{% endblock %}
+{# e.g. "4 people can sign in to The Copper Fork". pluralize:"person,people" picks the right word for 1 or many. #}
 {% block settings_subtitle %}{{ staff|length }} {{ staff|length|pluralize:"person,people" }} can sign in to {{ request.restaurant.name }}.{% endblock %}
+{# Button in the heading area that opens the "Add a staff member" form. #}
 {% block settings_actions %}<a class="btn btn-primary" href="{% url 'accounts:staff_create' %}"><i class="bi bi-person-plus" aria-hidden="true"></i> Add a staff member</a>{% endblock %}
+{# Main content. #}
 {% block settings_content %}
+{# Show the table only if there is at least one staff member; otherwise the empty state further down. #}
 {% if staff %}
+{# Card around the table. #}
 <div class="card">
+  {# Card title with the help button. #}
   <div class="card-header"><span class="card-title-wrap">Team {% help "settings_staff" %}</span></div>
+  {# table-responsive lets the table scroll sideways on phones instead of breaking the layout. #}
   <div class="table-wrap"><div class="table-responsive">
+    {# The table; align-middle centres cell contents vertically. #}
     <table class="table align-middle">
+      {# Column headings. scope="col" tells screen readers these are column headers; the last one is visually hidden but still read out. #}
       <thead><tr><th scope="col">Person</th><th scope="col">Role</th><th scope="col">Phone</th><th scope="col">Account</th><th scope="col" class="text-end"><span class="visually-hidden">Actions</span></th></tr></thead>
+      {# Table body: one row per staff member. #}
       <tbody>
+        {# Loop over every user in "staff". #}
         {% for member in staff %}
+        {# One row. #}
         <tr>
+          {# Person: initials avatar, full name (or username) in bold, and @username underneath. #}
           <td><span class="d-flex align-items-center gap-3"><span class="avatar" aria-hidden="true">{{ member|initials }}</span><span><span class="fw-bold d-block">{{ member.get_full_name|default:member.username }}</span><span class="small text-body-secondary">@{{ member.username }}</span></span></span></td>
+          {# Role as a grey badge; get_role_display gives the label ("Waiter") instead of the stored value ("WAITER"). #}
           <td>{% include "partials/status_badge.html" with status="NEUTRAL" label=member.profile.get_role_display %}</td>
+          {# Phone from the profile, or a dash. #}
           <td>{{ member.profile.phone|default:"—" }}</td>
+          {# Green "Can sign in" if the account is active, grey "Switched off" if the manager deactivated it (is_active=False blocks login). #}
           <td>{% if member.is_active %}{% include "partials/status_badge.html" with status="COMPLETED" label="Can sign in" %}{% else %}{% include "partials/status_badge.html" with status="INACTIVE" label="Switched off" %}{% endif %}</td>
+          {# Action buttons, right-aligned, never wrapped onto two lines. #}
           <td class="text-end text-nowrap">
+            {# Edit link: {% url 'accounts:staff_edit' member.pk %} becomes /accounts/staff/7/edit/. #}
             <a class="btn btn-sm btn-outline-secondary" href="{% url 'accounts:staff_edit' member.pk %}"><i class="bi bi-pencil" aria-hidden="true"></i> Edit</a>
+            {# Reset password link: /accounts/staff/7/password/. #}
             <a class="btn btn-sm btn-outline-secondary" href="{% url 'accounts:staff_password' member.pk %}"><i class="bi bi-key" aria-hidden="true"></i> Reset password</a>
+          {# Closes the actions cell. #}
           </td>
+        {# Closes the row. #}
         </tr>
+        {# End of the loop. #}
         {% endfor %}
+      {# Closes the table body. #}
       </tbody>
+    {# Closes the table. #}
     </table>
+  {# Closes the two wrappers. #}
   </div></div>
+{# Closes the card. #}
 </div>
+{# No staff yet: show a friendly empty box instead of an empty table. #}
 {% else %}
+  {# Builds the "add staff" address and stores it in a variable called create_url. #}
   {% url 'accounts:staff_create' as create_url %}
+  {# Empty-state box with an icon, a message and a button that goes to create_url. #}
   {% include "partials/empty_state.html" with icon="bi-people" title="No staff yet" text="Add waiters and receptionists so they can sign in." action_url=create_url action_label="Add a staff member" %}
+{# Ends the if/else. #}
 {% endif %}
+{# Ends the content block. #}
 {% endblock %}

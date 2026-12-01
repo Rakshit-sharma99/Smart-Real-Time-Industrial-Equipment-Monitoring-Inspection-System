@@ -1,86 +1,170 @@
 {% extends "base_minimal.html" %}
+{# The sign-in page, rendered by accounts.views.LoginView. It lives in "registration/" because that is the folder Django's auth views use by default. #}
+{# It extends the minimal layout: the user is not signed in yet, so there is no sidebar, menu or role. #}
+{# These comments are removed on the server and never reach the browser. #}
+{# Leaves the body class of the minimal layout empty for this page. #}
 {% block body_class %}{% endblock %}
+{# The whole page content goes into the layout's "page" block. #}
 {% block page %}
+{# Two-part screen: a picture side on the left and the form side on the right. #}
 <div class="auth-shell">
+  {# Left side: decoration only, so it is hidden from screen readers (aria-hidden). #}
   <section class="auth-art" aria-hidden="true">
+    {# The large RestaurantSpy logo with its tagline. #}
     {% include "partials/logo.html" with size="lg" tag="Table intelligence" %}
+    {# Text and the small animated floor. #}
     <div>
+      {# Big headline; <em> stresses "seen". #}
       <h2 class="auth-headline">Every table, <em>seen</em>.<br>Every guest, served.</h2>
+      {# Short sentence about what the app does. #}
       <p class="auth-lede">Your CCTV watches the floor so your team doesn't have to: who is seated, which table needs clearing and when the next one frees up.</p>
+      {# A pretend mini floor of 6 tables. The script at the bottom changes them every 1.8 seconds. data-s holds each table's state. #}
       <div class="mini-floor" id="miniFloor">
+        {# Table 1 starts "seated". #}
         <div class="mini-table" data-s="seated"><b>Table 1</b><span>Guests seated</span></div>
+        {# Table 2 starts "free". #}
         <div class="mini-table" data-s="free"><b>Table 2</b><span>Free</span></div>
+        {# Table 3 starts "dirty" (needs cleaning). #}
         <div class="mini-table" data-s="dirty"><b>Table 3</b><span>Needs cleaning</span></div>
+        {# Table 4 starts "free". #}
         <div class="mini-table" data-s="free"><b>Table 4</b><span>Free</span></div>
+        {# Table 5 starts "seated". #}
         <div class="mini-table" data-s="seated"><b>Table 5</b><span>Guests seated</span></div>
+        {# Table 6 starts "free". #}
         <div class="mini-table" data-s="free"><b>Table 6</b><span>Free</span></div>
+      {# Closes the mini floor. #}
       </div>
+    {# Closes the text block. #}
     </div>
+    {# Three selling points with Bootstrap Icons. #}
     <div class="auth-points">
+      {# Point 1: the AI camera. #}
       <span><i class="bi bi-camera-video"></i> AI camera view</span>
+      {# Point 2: live updates. #}
       <span><i class="bi bi-lightning-charge"></i> Live on every screen</span>
+      {# Point 3: reports. #}
       <span><i class="bi bi-graph-up-arrow"></i> Honest reports</span>
+    {# Closes the points. #}
     </div>
+  {# Closes the left side. #}
   </section>
 
+  {# Right side: the sign-in form. #}
   <section class="auth-form-side">
+    {# Light/dark theme switch; data-theme-toggle is picked up by our JavaScript (static/js/ui.js). aria-label names the icon-only button. #}
     <button class="btn theme-toggle" type="button" data-theme-toggle aria-label="Switch between light and dark" title="Light or dark"><i class="bi bi-moon-stars" aria-hidden="true"></i><i class="bi bi-sun" aria-hidden="true"></i></button>
+    {# The main region of the page; <main> tells screen readers where the real content starts. #}
     <main class="auth-form-wrap" id="main">
+      {# On small screens the left side is hidden, so the logo is shown here instead (d-lg-none = hide on large screens). #}
       <div class="d-lg-none">{% include "partials/logo.html" with size="lg" %}</div>
+      {# Page title. #}
       <h1>Welcome back</h1>
+      {# Short instruction under the title. #}
       <p class="text-body-secondary mb-4">Sign in to see your floor, tasks and bookings.</p>
+      {# Django flash messages, e.g. "You have been signed out." #}
       {% include "partials/messages.html" %}
+      {# The login form. POST so the password is never in the URL. novalidate: Django's messages instead of browser pop-ups. #}
       <form method="post" novalidate>
+        {# Anti-CSRF token. Django rejects the POST without it. #}
         {% csrf_token %}
+        {# locked_out is set by LoginView after LOGIN_MAX_FAILED_ATTEMPTS (5) wrong passwords; the page is then returned with HTTP 429. #}
         {% if locked_out %}<div class="alert alert-danger" role="alert"><i class="bi bi-lock-fill" aria-hidden="true"></i> Too many wrong passwords. Wait 15 minutes, then try again.</div>{% endif %}
+        {# Whole-form errors: "Please enter a correct username and password" (it does not say which one was wrong, so usernames cannot be guessed). #}
         {% include "partials/form_errors.html" %}
+        {# Username field group. #}
         <div class="mb-3">
+          {# Label linked to the input by its id, so clicking it focuses the box. #}
           <label class="form-label" for="{{ form.username.id_for_label }}">Username</label>
+          {# Django draws the username input (styled by BootstrapFormMixin). #}
           {{ form.username }}
+          {# Errors for the username field, in red. #}
           {% for error in form.username.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+        {# Closes the username group. #}
         </div>
+        {# Password field group. #}
         <div class="mb-4">
+          {# Label linked to the password input. #}
           <label class="form-label" for="{{ form.password.id_for_label }}">Password</label>
+          {# Wrapper so the eye button can sit inside the password box. #}
           <div class="password-wrap">
+            {# Django draws the password input (type="password", so the text is hidden). #}
             {{ form.password }}
+            {# Eye button that shows or hides the password (handled by our JavaScript). type="button" so it does not submit the form. #}
             <button class="password-toggle" type="button" aria-label="Show password"><i class="bi bi-eye" aria-hidden="true"></i></button>
+          {# Closes the wrapper. #}
           </div>
+          {# Errors for the password field. #}
           {% for error in form.password.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+        {# Closes the password group. #}
         </div>
+        {# Remembers the page the user wanted before being sent to login; after signing in, LoginView sends them there (only if it is a safe address on this site). #}
         <input type="hidden" name="next" value="{{ next }}">
+        {# Submit button, full width. #}
         <button class="btn btn-primary btn-lg w-100" type="submit">Sign in <i class="bi bi-arrow-right" aria-hidden="true"></i></button>
+      {# Closes the form. #}
       </form>
+      {# Demo account hint, shown only in development (DEBUG comes from our context processor). Hidden on the live site. #}
       {% if DEBUG %}
+      {# The hint box. #}
       <div class="demo-hint">
+        {# Hint title. #}
         <strong class="text-body"><i class="bi bi-info-circle" aria-hidden="true"></i> Demo accounts</strong><br>
+        {# The three demo usernames created by the seed_demo command. #}
         Manager <code>manager_demo</code> · Waiter <code>waiter_demo</code> · Receptionist <code>reception_demo</code>.<br>
+        {# The password itself is never written in the page, only where to find it. #}
         Password: <code>DEMO_PASSWORD</code> from your <code>.env</code> file.
+      {# Closes the hint box. #}
       </div>
+      {# End of the DEBUG check. #}
       {% endif %}
+    {# Closes the main region. #}
     </main>
+  {# Closes the right side. #}
   </section>
+{# Closes the two-part screen. #}
 </div>
+{# Ends the page block. #}
 {% endblock %}
+{# Page-specific JavaScript, placed by the layout at the end of the body. #}
 {% block scripts %}
 <script>
   /* The little floor on the left changes like a real evening. */
+  {# The function wraps everything so its variables do not leak into the rest of the page. #}
   (function () {
+    {# All 6 mini tables, as a real array. #}
     const tables = Array.from(document.querySelectorAll("#miniFloor .mini-table"));
+    {# The cycle of states: free becomes seated, seated becomes dirty, dirty becomes free. #}
     const next = { free: "seated", seated: "dirty", dirty: "free" };
+    {# The text shown for each state. #}
     const words = { free: "Free", seated: "Guests seated", dirty: "Needs cleaning" };
+    {# Stop if there are no tables, or if the user asked the system for less motion (accessibility). #}
     if (!tables.length || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
+    {# If the GSAP animation library is loaded, fade and slide the elements in once. #}
     if (window.gsap) {
+      {# Headline and sentence slide up and fade in. #}
       gsap.from(".auth-headline, .auth-lede", { y: 24, opacity: 0, duration: 0.9, ease: "expo.out", stagger: 0.1 });
+      {# The mini tables pop in one after another. #}
       gsap.from(tables, { y: 20, opacity: 0, scale: 0.9, duration: 0.7, ease: "expo.out", stagger: 0.07, delay: 0.2 });
+      {# The form items slide in. #}
       gsap.from(".auth-form-wrap > *", { y: 16, opacity: 0, duration: 0.7, ease: "expo.out", stagger: 0.06, delay: 0.1 });
+    {# End of the GSAP part. #}
     }
+    {# Every 1800 ms (1.8 seconds) run the function below. #}
     setInterval(function () {
+      {# Pick one table at random. #}
       const t = tables[Math.floor(Math.random() * tables.length)];
+      {# Its next state in the cycle. #}
       const s = next[t.dataset.s];
+      {# Save the new state on the element (changes its colour through CSS). #}
       t.dataset.s = s;
+      {# Change the text under the table name. #}
       t.querySelector("span").textContent = words[s];
+      {# Small bounce so the change is noticeable. #}
       if (window.gsap) gsap.fromTo(t, { scale: 0.92 }, { scale: 1, duration: 0.7, ease: "back.out(2.5)" });
+    {# Closes the timer function; 1800 is the delay in milliseconds. #}
     }, 1800);
+  {# Runs the wrapper function immediately. #}
   })();
 </script>
+{# Ends the scripts block. #}
 {% endblock %}
