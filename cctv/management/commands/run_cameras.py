@@ -237,14 +237,12 @@ class CameraRunner:
             someone = bool(counts["people"] or counts.get("standing")) if dishes is not None else None
             confirmed = tracker.observe(occupied, dishes, someone_present=someone)
             if confirmed is not None:
-                auto_clean = (not confirmed["occupied"]) and (confirmed.get("dishes") is False)
                 changes.append({
                     "zone": zone_id,
                     **confirmed,
                     # Guests: how sure the detector was. An empty table has no detection to score; it was
                     # confirmed over `frames_to_confirm` samples instead, so no single-frame threshold applies.
                     "confidence": (counts["confidence"] or None) if confirmed["occupied"] else None,
-                    "auto_mark_clean": auto_clean,
                 })
 
         frame = self.fit(frame)
@@ -310,8 +308,7 @@ class CameraRunner:
             results[zone_id] = {**counts, "occupied": state["occupied"], "dishes_present": state["dishes"]}
             if state != self.published.get(zone_id):
                 self.published[zone_id] = state
-                changes.append({**state, "zone": zone_id, "confidence": agreement,
-                                "auto_mark_clean": (not state["occupied"]) and state["dishes"] is False})
+                changes.append({**state, "zone": zone_id, "confidence": agreement})
 
         payload = {
             "frame_jpeg": "", "width": self.timeline["width"], "height": self.timeline["height"],
