@@ -7,7 +7,7 @@
       <h2>{{ inspection.reference }}</h2>
       {% if inspection.resulting_status %}{% include "partials/status_badge.html" with status=inspection.resulting_status label=inspection.get_resulting_status_display %}{% endif %}
     </div>
-    <p class="subtitle"><a href="{{ inspection.table.get_absolute_url }}">Table {{ inspection.table.label }}</a> · {{ inspection.created_at|date:"d M Y, H:i" }} · {{ inspection.get_source_display }}</p>
+    <p class="subtitle"><a href="{{ inspection.table.get_absolute_url }}">{{ inspection.table.label }}</a> · {{ inspection.created_at|date:"d M Y, H:i" }} · {{ inspection.get_source_display }}</p>
   </div>
 </div>
 <div class="row g-3">

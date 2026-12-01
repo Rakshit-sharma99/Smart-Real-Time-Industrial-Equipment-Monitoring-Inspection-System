@@ -351,7 +351,7 @@ class DemoVideoAndAlertTests(CameraCase):
         self.assertEqual(Notification.objects.filter(recipient=self.waiter, title__endswith="needs clearing").count(), 1)
         # Managers hear once that the table needs cleaning, but not about every camera check.
         manager_titles = list(Notification.objects.filter(recipient=self.manager).values_list("title", flat=True))
-        self.assertEqual(manager_titles, ["T12 needs cleaning"])
+        self.assertEqual(manager_titles, ["Table 12 needs cleaning"])
 
     def test_demo_file_is_played_by_the_console_in_step_with_the_worker(self):
         import tempfile
@@ -488,7 +488,7 @@ class ConsoleAndZoneTests(CameraCase):
         self.assertContains(page, "•••@10.0.0.5")
         self.assertNotContains(page, "secret")
         state = self.client.get(reverse("cctv:state", args=[self.camera.pk])).json()
-        self.assertEqual(state["zones"][0]["table"], "T12")
+        self.assertEqual(state["zones"][0]["table"], "Table 12")
         self.assertNotIn("source", state)
         for user in (self.waiter, self.receptionist):
             self.client.force_login(user)

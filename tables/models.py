@@ -181,7 +181,7 @@ class RestaurantTable(models.Model):
 
     @property
     def label(self):
-        return f"T{self.number}"
+        return f"Table {self.number}"
 
     def clean(self):
         if self.section_id and self.restaurant_id and self.section.restaurant_id != self.restaurant_id:

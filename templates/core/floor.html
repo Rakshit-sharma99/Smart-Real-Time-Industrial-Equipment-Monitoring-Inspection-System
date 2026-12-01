@@ -1,13 +1,29 @@
 {% extends "base.html" %}
-{% load static %}
+{% load static ui %}
 {% block content %}
 <div class="page-header">
-  <div><h2>{{ request.restaurant.name }}</h2></div>
+  <div>
+    <span class="eyebrow">Live floor</span>
+    <h2>{{ request.restaurant.name }}</h2>
+    <p class="subtitle">Every table, the door queue and what needs you, updating by itself.</p>
+  </div>
   <div class="page-actions">
-    <button class="btn btn-primary" type="button" data-bs-toggle="offcanvas" data-bs-target="#walkInDrawer" aria-controls="walkInDrawer"><i class="bi bi-plus-lg" aria-hidden="true"></i> Walk-in</button>
-    <button class="btn btn-outline-secondary" type="button" data-bs-toggle="offcanvas" data-bs-target="#queueDrawer" aria-controls="queueDrawer"><i class="bi bi-people" aria-hidden="true"></i> Queue</button>
-    <button class="btn btn-outline-secondary" type="button" data-bs-toggle="offcanvas" data-bs-target="#bookingDrawer" aria-controls="bookingDrawer"><i class="bi bi-plus-lg" aria-hidden="true"></i> Booking</button>
-    <a class="btn btn-outline-secondary" href="{% url 'reservations:list' %}"><i class="bi bi-calendar-event" aria-hidden="true"></i> All bookings</a>
+    <span class="btn-group-help">
+      <button class="btn btn-primary" type="button" data-bs-toggle="offcanvas" data-bs-target="#walkInDrawer" aria-controls="walkInDrawer"><i class="bi bi-person-plus" aria-hidden="true"></i> Seat a walk-in</button>
+      {% help "walkin" %}
+    </span>
+    <span class="btn-group-help">
+      <button class="btn btn-outline-secondary" type="button" data-bs-toggle="offcanvas" data-bs-target="#queueDrawer" aria-controls="queueDrawer"><i class="bi bi-hourglass-split" aria-hidden="true"></i> Add to queue</button>
+      {% help "queue" %}
+    </span>
+    <span class="btn-group-help">
+      <button class="btn btn-outline-secondary" type="button" data-bs-toggle="offcanvas" data-bs-target="#bookingDrawer" aria-controls="bookingDrawer"><i class="bi bi-calendar-plus" aria-hidden="true"></i> New booking</button>
+      {% help "booking" %}
+    </span>
+    <span class="btn-group-help">
+      <a class="btn btn-outline-secondary" href="{% url 'reservations:list' %}"><i class="bi bi-calendar-week" aria-hidden="true"></i> All bookings</a>
+      {% help "all_bookings" %}
+    </span>
   </div>
 </div>
 

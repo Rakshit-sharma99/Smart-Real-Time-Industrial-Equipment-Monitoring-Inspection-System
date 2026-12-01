@@ -1,28 +1,50 @@
-{% extends "base.html" %}
-{% block content %}
-{% include "partials/settings_nav.html" %}
-<div class="row"><div class="col-lg-8 col-xl-7">
-  <div class="card">
-    <div class="card-header">Restaurant</div>
-    <div class="card-body">
-      <form method="post" novalidate>
-        {% csrf_token %}
-        {% include "partials/form_errors.html" %}
-        <div class="row">
-          <div class="col-md-7">{% include "partials/form_field.html" with field=form.name %}</div>
-          <div class="col-md-5">{% include "partials/form_field.html" with field=form.address %}</div>
-          <div class="col-6 col-md-3">{% include "partials/form_field.html" with field=form.opens_at %}</div>
-          <div class="col-6 col-md-3">{% include "partials/form_field.html" with field=form.closes_at %}</div>
-          <div class="col-md-6">{% include "partials/form_field.html" with field=form.reservation_minutes %}</div>
-          <div class="col-md-6">{% include "partials/form_field.html" with field=form.reservation_hold_minutes %}</div>
-          <div class="col-md-6">{% include "partials/form_field.html" with field=form.cleaning_deadline_minutes %}</div>
-          <div class="col-md-6">{% include "partials/form_field.html" with field=form.stale_after_minutes %}</div>
-          <div class="col-md-6">{% include "partials/form_field.html" with field=form.waiter_response_minutes %}</div>
-          <div class="col-md-6">{% include "partials/form_field.html" with field=form.tables_per_waiter %}</div>
-        </div>
-        <button class="btn btn-primary" type="submit">Save settings</button>
-      </form>
+{% extends "base_settings.html" %}
+{% load ui %}
+{% block settings_heading %}Restaurant{% endblock %}
+{% block settings_subtitle %}The timings every screen, alert and report in {{ request.restaurant.name }} follows.{% endblock %}
+{% block settings_content %}
+<form method="post" novalidate class="card">
+  <div class="card-header"><span class="card-title-wrap">Restaurant settings {% help "settings_restaurant" %}</span></div>
+  <div class="card-body">
+    {% csrf_token %}
+    {% include "partials/form_errors.html" %}
+    <div class="form-section">
+      <div><div class="form-section-title">About the restaurant</div><div class="form-section-text">Shown in the menu, on reports and on printed QR codes.</div></div>
+      <div class="row">
+        <div class="col-md-7">{% include "partials/form_field.html" with field=form.name %}</div>
+        <div class="col-md-5">{% include "partials/form_field.html" with field=form.address %}</div>
+      </div>
+    </div>
+    <div class="form-section">
+      <div><div class="form-section-title">Opening hours</div><div class="form-section-text">Reports count busy hours inside these times, plus any hour the camera saw guests.</div></div>
+      <div class="row">
+        <div class="col-6">{% include "partials/form_field.html" with field=form.opens_at %}</div>
+        <div class="col-6">{% include "partials/form_field.html" with field=form.closes_at %}</div>
+      </div>
+    </div>
+    <div class="form-section">
+      <div><div class="form-section-title">Bookings</div><div class="form-section-text">How long a booking holds its table, and how early the table shows as reserved.</div></div>
+      <div class="row">
+        <div class="col-md-6">{% include "partials/form_field.html" with field=form.reservation_minutes %}</div>
+        <div class="col-md-6">{% include "partials/form_field.html" with field=form.reservation_hold_minutes %}</div>
+      </div>
+    </div>
+    <div class="form-section">
+      <div><div class="form-section-title">Cleaning and alerts</div><div class="form-section-text">When a dirty table, a forgotten table or unserved guests turn into an alert.</div></div>
+      <div class="row">
+        <div class="col-md-6">{% include "partials/form_field.html" with field=form.cleaning_deadline_minutes %}</div>
+        <div class="col-md-6">{% include "partials/form_field.html" with field=form.waiter_response_minutes %}</div>
+        <div class="col-md-6">{% include "partials/form_field.html" with field=form.stale_after_minutes %}</div>
+      </div>
+    </div>
+    <div class="form-section">
+      <div><div class="form-section-title">Staffing</div><div class="form-section-text">Used by the staffing plan in Reports.</div></div>
+      <div class="row"><div class="col-md-6">{% include "partials/form_field.html" with field=form.tables_per_waiter %}</div></div>
     </div>
   </div>
-</div></div>
+  <div class="card-footer d-flex justify-content-end gap-2">
+    <a class="btn btn-outline-secondary" href="{% url 'core:restaurant_settings' %}">Discard changes</a>
+    <button class="btn btn-primary" type="submit"><i class="bi bi-check2" aria-hidden="true"></i> Save settings</button>
+  </div>
+</form>
 {% endblock %}

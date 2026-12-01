@@ -49,7 +49,7 @@ class WaiterAlertTests(FlowCase):
         self.assertEqual(services.notify_waiting_guests(self.restaurant), 1)
         self.assertEqual(services.notify_waiting_guests(self.restaurant), 0)  # once per sitting
         alert = Notification.objects.get(recipient=self.waiter, kind=Notification.Kind.WAITER_NEEDED)
-        self.assertIn("T5: guests waiting 6 min", alert.title)
+        self.assertIn("Table 5: guests waiting 6 min", alert.title)
         self.assertTrue(Notification.objects.filter(recipient=self.manager, kind=Notification.Kind.WAITER_NEEDED).exists())
         # It is on the manager's to-do list with a one-tap "Call".
         items = overview.attention_items(self.restaurant, [live(self.table)])
@@ -89,7 +89,7 @@ class WaiterAlertTests(FlowCase):
         self.client.force_login(self.manager)
         response = self.client.post(reverse("tables:call_waiter", args=[self.table.pk]))
         self.assertRedirects(response, reverse("core:manager_dashboard"), fetch_redirect_response=False)
-        self.assertTrue(Notification.objects.filter(recipient=self.waiter, title__startswith="Go to T5 now").exists())
+        self.assertTrue(Notification.objects.filter(recipient=self.waiter, title__startswith="Go to Table 5 now").exists())
         self.client.force_login(self.waiter)
         self.assertEqual(self.client.post(reverse("tables:call_waiter", args=[self.table.pk])).status_code, 403)
 
@@ -105,7 +105,7 @@ class QueueTests(FlowCase):
         big = waitlist.add(self.restaurant, party_size=4, user=self.receptionist, customer_name="Rao")
         pair = waitlist.add(self.restaurant, party_size=2, user=self.receptionist)
         queue, _ = waitlist.plan(self.restaurant)
-        self.assertEqual([row["forecast"].table.label for row in queue], ["T5", "T1"])
+        self.assertEqual([row["forecast"].table.label for row in queue], ["Table 5", "Table 1"])
         self.assertEqual(queue[0]["minutes"], 10 + waitlist.DEFAULT_RESET)  # 90 - 80 + reset
         self.assertEqual(big.quoted_minutes, 18)
         self.assertGreater(queue[1]["minutes"], queue[0]["minutes"])

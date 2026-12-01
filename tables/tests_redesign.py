@@ -106,7 +106,7 @@ class WaiterDoneAndRemindTests(RedesignCase):
         task = self.make_task()
         self.client.force_login(self.manager)
         self.assertRedirects(self.client.post(reverse("tasks:remind", args=[task.pk])), reverse("core:manager_dashboard"))
-        self.assertTrue(Notification.objects.filter(recipient=self.waiter, title__startswith="Reminder: T5").exists())
+        self.assertTrue(Notification.objects.filter(recipient=self.waiter, title__startswith="Reminder: Table 5").exists())
         self.client.force_login(self.waiter)
         self.assertEqual(self.client.post(reverse("tasks:remind", args=[task.pk])).status_code, 403)
 

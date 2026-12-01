@@ -1,15 +1,20 @@
-{% load ui %}<header class="app-topbar">
+{% load ui %}<header class="app-topbar" id="appTopbar">
   <button class="btn btn-icon d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#appSidebar" aria-controls="appSidebar" aria-label="Open menu">
     <i class="bi bi-list" aria-hidden="true"></i>
   </button>
-  <h1 class="topbar-title">{{ page_title }}</h1>
+  <div class="topbar-heading">
+    <span class="topbar-crumb">{% if request.restaurant %}{{ request.restaurant.name }}{% else %}{{ APP_NAME }}{% endif %}</span>
+    <h1 class="topbar-title">{{ page_title }}</h1>
+  </div>
   <div class="topbar-actions">
     {% if offline_cameras %}
-    <a class="camera-alert" href="{% url 'cctv:console' %}" title="{{ offline_cameras|join:', ' }}"><i class="bi bi-camera-video-off" aria-hidden="true"></i><span>{% if offline_cameras|length == 1 %}Camera offline{% else %}{{ offline_cameras|length }} cameras offline{% endif %}</span></a>
+    <a class="camera-alert" href="{% url 'cctv:console' %}" title="{{ offline_cameras|join:', ' }}"><i class="bi bi-camera-video-off" aria-hidden="true"></i><span class="d-none d-sm-inline">{% if offline_cameras|length == 1 %}Camera offline{% else %}{{ offline_cameras|length }} cameras offline{% endif %}</span></a>
     {% endif %}
-    <span class="live-indicator" id="liveIndicator" data-state="idle" role="status" title="Live page updates (not camera status): idle">
+    <span class="live-indicator d-none d-sm-inline-flex" id="liveIndicator" data-state="idle" role="status" title="Live page updates (not camera status): idle">
       <span class="live-dot" aria-hidden="true"></span><span class="live-label d-none d-md-inline">Idle</span>
     </span>
+    <span class="d-none d-md-inline-flex">{% help "live" %}</span>
+    <button class="btn theme-toggle" type="button" data-theme-toggle aria-label="Switch between light and dark" title="Light or dark"><i class="bi bi-moon-stars" aria-hidden="true"></i><i class="bi bi-sun" aria-hidden="true"></i></button>
     {% if user_role %}
     <div class="dropdown">
       <button class="btn btn-icon bell" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="Notifications">
@@ -22,20 +27,25 @@
     </div>
     {% endif %}
     <div class="dropdown">
-      <button class="btn btn-user dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="User menu">
-        <span class="avatar" aria-hidden="true">{{ user.username|first|upper }}</span>
-        <span class="d-none d-md-inline">{{ user|person }}</span>
+      <button class="btn btn-user dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Your account">
+        <span class="avatar" aria-hidden="true">{{ user|initials }}</span>
+        <span class="d-none d-md-inline">{{ user|person_short }}</span>
       </button>
-      <ul class="dropdown-menu dropdown-menu-end">
-        <li><span class="dropdown-item-text small text-body-secondary">Signed in as <strong>{{ user.username }}</strong><br>{{ user_role_label }}</span></li>
+      <ul class="dropdown-menu dropdown-menu-end user-menu">
+        <li class="user-menu-head">
+          <span class="avatar" aria-hidden="true">{{ user|initials }}</span>
+          <span class="min-w-0"><strong class="text-truncate">{{ user|person }}</strong><span class="small text-body-secondary">{{ user_role_label }} · @{{ user.username }}</span></span>
+        </li>
         <li><hr class="dropdown-divider"></li>
-        <li><a class="dropdown-item" href="{% url 'accounts:profile' %}"><i class="bi bi-person" aria-hidden="true"></i> My profile</a></li>
-        <li><a class="dropdown-item" href="{% url 'accounts:password_change' %}"><i class="bi bi-key" aria-hidden="true"></i> Change password</a></li>
+        <li><a class="dropdown-item" href="{% url 'accounts:profile' %}"><i class="bi bi-person-circle" aria-hidden="true"></i> My profile</a></li>
+        <li><a class="dropdown-item" href="{% url 'core:settings' %}"><i class="bi bi-sliders" aria-hidden="true"></i> Settings</a></li>
+        <li><a class="dropdown-item" href="{% url 'accounts:password_change' %}"><i class="bi bi-shield-lock" aria-hidden="true"></i> Change password</a></li>
+        <li><a class="dropdown-item" href="{% url 'notifications:list' %}"><i class="bi bi-bell" aria-hidden="true"></i> All notifications</a></li>
         <li><hr class="dropdown-divider"></li>
         <li>
           <form method="post" action="{% url 'accounts:logout' %}">
             {% csrf_token %}
-            <button class="dropdown-item" type="submit"><i class="bi bi-box-arrow-right" aria-hidden="true"></i> Log out</button>
+            <button class="dropdown-item text-danger" type="submit"><i class="bi bi-box-arrow-right" aria-hidden="true"></i> Sign out</button>
           </form>
         </li>
       </ul>

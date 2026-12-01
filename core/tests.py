@@ -94,7 +94,7 @@ class RoleMatrixTests(StaffCase):
     def test_other_restaurant_is_invisible(self):
         self.client.force_login(self.outsider)
         self.assertEqual(self.client.get(reverse("tables:detail", args=[self.table.pk])).status_code, 404)
-        self.assertNotContains(self.client.get(reverse("tables:floor")), "T12")
+        self.assertNotContains(self.client.get(reverse("tables:floor")), "Table 12")
         self.assertEqual(self.client.get(f"/t/{self.table.public_id}/").status_code, 404)
 
     def test_sidebar_differs_per_role(self):
@@ -163,7 +163,7 @@ class TableWorkflowPageTests(StaffCase):
         # 2. The manager sees it and assigns a cleaning task.
         self.client.force_login(self.manager)
         overview = self.client.get(reverse("core:fragment_overview"))
-        self.assertContains(overview, "T12</a> dirty")  # "Needs you now" names T12
+        self.assertContains(overview, "Table 12</a> dirty")  # "Needs you now" names Table 12
         self.assertContains(overview, reverse("tasks:quick_assign"))
         response = self.client.post(reverse("tasks:create"), {
             "table": self.table.pk, "task_type": "FULL_RESET", "priority": "HIGH", "due_minutes": 15,
@@ -184,7 +184,7 @@ class TableWorkflowPageTests(StaffCase):
         # 4. The receptionist sees T12 ready and books it for guests arriving now.
         self.client.force_login(self.receptionist)
         desk = self.client.get(reverse("reservations:desk"))
-        self.assertContains(desk, "T12")
+        self.assertContains(desk, "Table 12")
         response = self.client.post(reverse("reservations:walk_in"), {"walkin-table": self.table.pk, "walkin-guests": 3, "walkin-customer_name": "Rao"})
         self.assertRedirects(response, reverse("reservations:desk"))
         self.assertEqual(Reservation.objects.get().status, Reservation.Status.SEATED)
@@ -230,7 +230,7 @@ class TableWorkflowPageTests(StaffCase):
         table_services.set_active(self.table, active=False, user=self.manager)
         self.assertEqual(TableInspection.objects.filter(table=self.table).count(), 1)
         self.client.force_login(self.manager)
-        self.assertContains(self.client.get(reverse("inspections:list")), "T12")
+        self.assertContains(self.client.get(reverse("inspections:list")), "Table 12")
 
 
 class ReservationPageTests(StaffCase):
@@ -324,7 +324,7 @@ class ApiTests(StaffCase):
     def test_lookup_api(self):
         self.client.force_login(self.waiter)
         found = self.client.get("/api/v1/tables/lookup/", {"q": str(self.table.public_id)}).json()
-        self.assertEqual(found["table"], "T12")
+        self.assertEqual(found["table"], "Table 12")
         self.assertIsNotNone(found["inspect_url"])
         self.assertEqual(self.client.get("/api/v1/tables/lookup/", {"q": "T99"}).status_code, 404)
         self.client.force_login(self.waiter2)

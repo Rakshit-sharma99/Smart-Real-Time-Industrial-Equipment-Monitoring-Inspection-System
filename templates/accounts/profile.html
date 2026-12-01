@@ -1,22 +1,59 @@
-{% extends "base.html" %}
-{% block content %}
-{% include "partials/settings_nav.html" %}
-<div class="row"><div class="col-lg-7 col-xl-6">
-  <div class="card">
-    <div class="card-header">My profile</div>
-    <div class="card-body">
-      <dl class="detail-list mb-3">
-        <dt>Username</dt><dd>{{ user.username }}</dd>
-        <dt>Role</dt><dd>{{ user_role_label }}</dd>
-        <dt>Restaurant</dt><dd>{{ request.restaurant.name|default:"—" }}</dd>
-      </dl>
-      <form method="post" novalidate>
-        {% csrf_token %}
-        {% include "partials/form_errors.html" %}
-        {% for field in form %}{% include "partials/form_field.html" %}{% endfor %}
-        <button class="btn btn-primary" type="submit">Save profile</button>
-      </form>
+{% extends "base_settings.html" %}
+{% load ui %}
+{% block settings_heading %}My profile{% endblock %}
+{% block settings_subtitle %}How your team sees you on tasks, alerts and reports.{% endblock %}
+{% block settings_content %}
+<section class="profile-hero" aria-label="Your account">
+  <span class="avatar avatar-lg" aria-hidden="true">{{ user|initials }}</span>
+  <div class="min-w-0">
+    <p class="profile-name">{{ user|person }}</p>
+    <div class="profile-meta">
+      <span class="profile-chip"><i class="bi bi-person-badge" aria-hidden="true"></i>{{ user_role_label|default:"No role" }}</span>
+      <span class="profile-chip"><i class="bi bi-at" aria-hidden="true"></i>{{ user.username }}</span>
+      {% if request.restaurant %}<span class="profile-chip"><i class="bi bi-shop" aria-hidden="true"></i>{{ request.restaurant.name }}</span>{% endif %}
+      {% if switchable_restaurants %}<span class="profile-chip"><i class="bi bi-buildings" aria-hidden="true"></i>Runs {{ switchable_restaurants|length }} restaurants</span>{% endif %}
     </div>
   </div>
-</div></div>
+  <div class="profile-stats">
+    <div class="profile-stat"><div class="k">Member since</div><div class="v">{{ user.date_joined|date:"d M Y" }}</div></div>
+    <div class="profile-stat"><div class="k">Last sign-in</div><div class="v">{% if user.last_login %}{{ user.last_login|when }}{% else %}First time{% endif %}</div></div>
+    <div class="profile-stat"><div class="k">Unread alerts</div><div class="v">{{ unread_notifications|default:0 }}</div></div>
+  </div>
+</section>
+
+<div class="row g-4">
+  <div class="col-xl-7">
+    <form method="post" novalidate class="card h-100 mb-0">
+      <div class="card-header"><span class="card-title-wrap">Personal details {% help "profile" %}</span></div>
+      <div class="card-body">
+        {% csrf_token %}
+        {% include "partials/form_errors.html" %}
+        <div class="row">
+          {% for field in form %}<div class="col-md-6">{% include "partials/form_field.html" %}</div>{% endfor %}
+        </div>
+      </div>
+      <div class="card-footer d-flex justify-content-end">
+        <button class="btn btn-primary" type="submit"><i class="bi bi-check2" aria-hidden="true"></i> Save my details</button>
+      </div>
+    </form>
+  </div>
+  <div class="col-xl-5">
+    <div class="card h-100 mb-0">
+      <div class="card-header">Account</div>
+      <div class="card-body">
+        <dl class="detail-list mb-4">
+          <dt>Username</dt><dd>{{ user.username }}</dd>
+          <dt>Role</dt><dd>{{ user_role_label|default:"—" }}</dd>
+          <dt>Restaurant</dt><dd>{{ request.restaurant.name|default:"—" }}</dd>
+          <dt>Email</dt><dd>{{ user.email|default:"Not set" }}</dd>
+        </dl>
+        <div class="d-grid gap-2">
+          <a class="btn btn-outline-secondary" href="{% url 'accounts:password_change' %}"><i class="bi bi-shield-lock" aria-hidden="true"></i> Change my password</a>
+          <a class="btn btn-outline-secondary" href="{% url 'notifications:list' %}"><i class="bi bi-bell" aria-hidden="true"></i> My notifications</a>
+          <form method="post" action="{% url 'accounts:logout' %}" class="d-grid">{% csrf_token %}<button class="btn btn-outline-danger" type="submit"><i class="bi bi-box-arrow-right" aria-hidden="true"></i> Sign out</button></form>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
 {% endblock %}

@@ -35,8 +35,8 @@ def manifest(request):
         "start_url": "/",
         "scope": "/",
         "display": "standalone",
-        "background_color": "#f6f7f9",
-        "theme_color": "#1f2328",
+        "background_color": "#e7e8ea",
+        "theme_color": "#0e0f11",
         "icons": [
             {"src": static("icons/icon-192.png"), "sizes": "192x192", "type": "image/png", "purpose": "any maskable"},
             {"src": static("icons/icon-512.png"), "sizes": "512x512", "type": "image/png", "purpose": "any maskable"},

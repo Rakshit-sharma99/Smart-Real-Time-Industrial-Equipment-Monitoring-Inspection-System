@@ -1,69 +1,66 @@
 {% extends "base.html" %}
 {% load static ui %}
 {% block content %}
-{% if switchable_restaurants %}
-<form class="restaurant-switch" method="post" action="{% url 'core:switch_restaurant' %}" aria-label="Restaurant">
-  {% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}">
-  <span class="restaurant-switch-label"><i class="bi bi-shop" aria-hidden="true"></i> Restaurant</span>
-  <div class="restaurant-switch-options" role="group">
-    {% for r in switchable_restaurants %}
-    <button type="submit" name="restaurant" value="{{ r.pk }}" class="restaurant-option{% if r.pk == request.restaurant.pk %} active{% endif %}"{% if r.pk == request.restaurant.pk %} aria-pressed="true"{% else %} aria-pressed="false"{% endif %}>{{ r.name }}</button>
-    {% endfor %}
+<div class="page-header">
+  <div>
+    <span class="eyebrow">AI camera view</span>
+    <h2>{% if camera %}{{ camera.name }}{% else %}Cameras{% endif %} <span class="align-middle">{% help "cameras" %}</span></h2>
+    <p class="subtitle">The camera watches every table; coloured outlines show what the AI sees right now.</p>
   </div>
-</form>
-{% endif %}
+  {% if switchable_restaurants %}
+  <form class="restaurant-switch" method="post" action="{% url 'core:switch_restaurant' %}" aria-label="Restaurant">
+    {% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}">
+    <span class="restaurant-switch-label"><i class="bi bi-shop" aria-hidden="true"></i> Restaurant</span>
+    <div class="restaurant-switch-options" role="group">
+      {% for r in switchable_restaurants %}
+      <button type="submit" name="restaurant" value="{{ r.pk }}" class="restaurant-option{% if r.pk == request.restaurant.pk %} active{% endif %}"{% if r.pk == request.restaurant.pk %} aria-pressed="true"{% else %} aria-pressed="false"{% endif %}>{{ r.name }}</button>
+      {% endfor %}
+    </div>
+  </form>
+  {% endif %}
+</div>
+
 {% if not camera %}
   {% url 'cctv:camera_create' as create_url %}
-  {% include "partials/empty_state.html" with icon="bi-camera-video" title="No cameras configured" text="Add a camera (RTSP/IP stream, webcam, or a demo video file), then run the video worker: python manage.py run_cameras" action_url=create_url action_label="Add a camera" %}
+  {% include "partials/empty_state.html" with icon="bi-camera-video" title="No cameras yet" text="Add a camera (an IP camera, a webcam or a demo video), then start the camera program: python manage.py run_cameras" action_url=create_url action_label="Add a camera" %}
 {% else %}
 <div class="cctv-page" id="cctvConsole" data-state-url="{% url 'cctv:state' camera.pk %}" data-frame-url="{% url 'cctv:frame' camera.pk %}">
-  <div class="cctv-main">
+  <div class="cctv-main min-w-0">
     <div class="cctv-toolbar">
       <div class="cctv-cameras" role="tablist" aria-label="Cameras">
         {% for c in cameras %}<a class="cctv-cam{% if c.pk == camera.pk %} active{% endif %}" href="{% url 'cctv:console_camera' c.pk %}" role="tab" aria-selected="{% if c.pk == camera.pk %}true{% else %}false{% endif %}"><span class="cam-dot st-{{ c.live_status|lower }}"></span>{{ c.name }}</a>{% endfor %}
       </div>
-      <div class="d-flex gap-2 align-items-center">
+      <div class="cctv-tools">
         <span class="cctv-status st-{{ state.status|lower }}" id="cctvStatus">{{ state.status_label }}</span>
-        <button class="btn btn-sm btn-primary" type="button" id="cctvAutoDetect" data-url="{% url 'cctv:auto_detect' camera.pk %}"><i class="bi bi-magic" aria-hidden="true"></i> Auto-Detect Tables (AI)</button>
+        <span class="btn-group-help">
+          <button class="btn btn-sm btn-brand" type="button" id="cctvAutoDetect" data-url="{% url 'cctv:auto_detect' camera.pk %}"><i class="bi bi-stars" aria-hidden="true"></i> Find tables with AI</button>
+          {% help "auto_detect" %}
+        </span>
+        <span class="btn-group-help">
+          <a class="btn btn-sm btn-outline-secondary" href="{% url 'cctv:zones' camera.pk %}"><i class="bi bi-bounding-box" aria-hidden="true"></i> Table zones</a>
+          {% help "zones" %}
+        </span>
         <button class="btn btn-sm btn-outline-secondary" type="button" id="cctvLabelsToggle" aria-pressed="true" title="Show or hide the table outlines on the video"><i class="bi bi-tags" aria-hidden="true"></i> Labels</button>
         <button class="btn btn-sm btn-outline-secondary" type="button" id="cctvPause" aria-pressed="false"><i class="bi bi-pause-fill" aria-hidden="true"></i> Pause</button>
-        <button class="btn btn-sm btn-outline-secondary" type="button" id="cctvFullscreen"><i class="bi bi-arrows-fullscreen" aria-hidden="true"></i></button>
-        <a class="btn btn-sm btn-outline-secondary" href="{% url 'cctv:zones' camera.pk %}"><i class="bi bi-bounding-box" aria-hidden="true"></i> Table zones</a>
+        <button class="btn btn-sm btn-outline-secondary" type="button" id="cctvFullscreen" aria-label="Full screen" title="Full screen"><i class="bi bi-arrows-fullscreen" aria-hidden="true"></i></button>
       </div>
     </div>
 
-    <div class="cctv-kpis mb-3 p-2 bg-body-tertiary border rounded d-flex flex-wrap gap-4 align-items-center justify-content-between">
-      <div class="d-flex flex-wrap gap-4 align-items-center">
-        <div>
-          <span class="text-body-secondary small text-uppercase fw-semibold" style="font-size: 0.72rem;">Room Capacity</span>
-          <div class="fw-bold fs-6" id="kpiCapacity">{{ state.total_restaurant_capacity }} seats</div>
-        </div>
-        <div>
-          <span class="text-body-secondary small text-uppercase fw-semibold" style="font-size: 0.72rem;">Seats Occupied</span>
-          <div class="fw-bold fs-6 text-primary" id="kpiOccupied">{{ state.occupied_seats }} seats</div>
-        </div>
-        <div>
-          <span class="text-body-secondary small text-uppercase fw-semibold" style="font-size: 0.72rem;">Seats Available</span>
-          <div class="fw-bold fs-6 text-success" id="kpiAvailable">{{ state.available_seats }} seats</div>
-        </div>
-        <div>
-          <span class="text-body-secondary small text-uppercase fw-semibold" style="font-size: 0.72rem;">Monitored Tables</span>
-          <div class="fw-bold fs-6" id="kpiTables">{{ state.total_tables_count }}</div>
-        </div>
-      </div>
-      <div class="small text-body-secondary">
-        <i class="bi bi-info-circle" aria-hidden="true"></i> Shapes &amp; seating capacities dynamically analyzed
-      </div>
+    <div class="cctv-kpis">
+      <div class="cctv-kpi"><div class="k"><i class="bi bi-grid" aria-hidden="true"></i> Seats in view {% help "room" %}</div><div class="v" id="kpiCapacity">{{ state.total_restaurant_capacity }} seats</div></div>
+      <div class="cctv-kpi"><div class="k"><i class="bi bi-people-fill" aria-hidden="true"></i> Seats taken</div><div class="v seated" id="kpiOccupied">{{ state.occupied_seats }} seats</div></div>
+      <div class="cctv-kpi"><div class="k"><i class="bi bi-check-circle" aria-hidden="true"></i> Seats free</div><div class="v free" id="kpiAvailable">{{ state.available_seats }} seats</div></div>
+      <div class="cctv-kpi"><div class="k"><i class="bi bi-camera-video" aria-hidden="true"></i> Tables watched</div><div class="v" id="kpiTables">{{ state.total_tables_count }}</div></div>
     </div>
 
     <div class="cctv-stage" id="cctvStage" data-aspect-ratio="{{ camera.frame_width|default:16 }} / {{ camera.frame_height|default:9 }}">
-      <img id="cctvFrame" alt="Latest frame from {{ camera.name }}" class="{% if not state.has_frame %}d-none{% endif %}" src="{% if state.has_frame %}{% url 'cctv:frame' camera.pk %}?t=0{% endif %}">
+      <img id="cctvFrame" alt="Latest picture from {{ camera.name }}" class="{% if not state.has_frame %}d-none{% endif %}" src="{% if state.has_frame %}{% url 'cctv:frame' camera.pk %}?t=0{% endif %}">
       <video id="cctvVideo" class="d-none" muted playsinline loop preload="auto" aria-label="Video from {{ camera.name }}"></video>
       <svg id="cctvOverlay" class="cctv-overlay" viewBox="0 0 1000 1000" preserveAspectRatio="none" aria-hidden="true"></svg>
       <div class="cctv-labels" id="cctvLabels"></div>
       <div class="cctv-message{% if state.has_frame %} d-none{% endif %}" id="cctvMessage">
         <i class="bi bi-camera-video-off" aria-hidden="true"></i>
-        <span id="cctvMessageText">{% if state.status == "UNKNOWN" %}Waiting for the first frame. Start the worker: <code>python manage.py run_cameras</code>{% else %}No recent frame from this camera.{% endif %}</span>
+        <span id="cctvMessageText">{% if state.status == "UNKNOWN" %}Waiting for the first picture. Start the camera program: <code>python manage.py run_cameras</code>{% else %}No recent picture from this camera.{% endif %}</span>
       </div>
       <div class="cctv-badges">
         {% if camera.is_demo %}<span class="cctv-badge demo">DEMO VIDEO</span>{% endif %}<span class="cctv-badge live{% if state.status != "ONLINE" and state.status != "DEMO" %} off{% endif %}{% if camera.is_demo and state.status == "DEMO" %} d-none{% endif %}" id="cctvLiveBadge">{% if state.status == "ONLINE" %}LIVE{% elif state.status == "UNKNOWN" %}NOT STARTED{% else %}OFFLINE{% endif %}</span>
@@ -71,18 +68,23 @@
     </div>
 
     <div class="cctv-meta">
-      <span><strong>{{ camera.name }}</strong> · {{ camera.masked_source }}</span>
-      <span id="cctvLastFrame">{% if not camera.last_frame_at %}No frame received yet{% elif state.status == "OFFLINE" %}<span class="cctv-offline-for">Offline for {{ camera.last_frame_at|ago_label }}</span> · last frame {{ camera.last_frame_at|when }}{% else %}Last frame: just now{% endif %}</span>
+      <span><i class="bi bi-hdd-network" aria-hidden="true"></i> {{ camera.masked_source|truncatechars:60 }}</span>
+      <span id="cctvLastFrame">{% if not camera.last_frame_at %}No picture received yet{% elif state.status == "OFFLINE" %}<span class="cctv-offline-for">Offline for {{ camera.last_frame_at|ago_label }}</span> · last picture {{ camera.last_frame_at|when }}{% else %}Last frame: just now{% endif %}</span>
       <span id="cctvDetector">{% if camera.detector_name %}Detector: {{ camera.detector_name }} · dishes {% if camera.detects_dishes %}detectable{% else %}<em>not detectable</em>{% endif %}{% else %}AI detection: not running{% endif %}</span>
     </div>
-    <p class="small text-body-secondary mb-0">The camera counts seated guests (people standing, like a waiter, don't occupy a table){% if camera.detects_dishes %} and sees dishes: a table guests left with dishes on it <strong>needs cleaning</strong>, and becomes <strong>free</strong> once someone has cleared it{% endif %}.
-      {% if camera.is_demo %}This recorded video was analysed ahead, so the states change in step with the picture.{% else %}A change applies after {{ camera.frames_to_confirm }} matching samples ({{ camera.detection_interval_seconds }} s apart).{% endif %}</p>
+    <div class="cctv-explain">
+      <i class="bi bi-info-circle" aria-hidden="true"></i>
+      <div>The camera counts <strong class="text-body">seated</strong> guests only; people standing, like a waiter, don't take a table.{% if camera.detects_dishes %} Guests who leave dishes make the table <strong class="text-body">need cleaning</strong>; it turns <strong class="text-body">free</strong> once someone clears it.{% endif %}
+      {% if camera.is_demo %}This recorded video was analysed in advance, so the colours change exactly when the picture does.{% else %}A change is applied after {{ camera.frames_to_confirm }} matching looks, {{ camera.detection_interval_seconds }} s apart.{% endif %}</div>
+    </div>
   </div>
 
   <aside class="cctv-side">
-    <h3 class="h6 text-body-secondary text-uppercase">Tables in view</h3>
-    <div data-live-fragment="{% url 'cctv:console_camera' camera.pk %}?fragment=1" data-live-topics="tables cameras" id="cctvTables">
-      {% include "cctv/_zone_tables.html" %}
+    <div class="card">
+      <div class="card-header"><span class="card-title-wrap">Tables in view</span><span class="small text-body-secondary fw-semibold">live</span></div>
+      <div data-live-fragment="{% url 'cctv:console_camera' camera.pk %}?fragment=1" data-live-topics="tables cameras" id="cctvTables">
+        {% include "cctv/_zone_tables.html" %}
+      </div>
     </div>
   </aside>
 </div>

@@ -70,7 +70,7 @@ def detail_context(request, table):
         "show_customers": request.role in (Role.MANAGER, Role.RECEPTIONIST),
         "bookings": Reservation.objects.filter(table=table, end_at__gte=timezone.now() - timedelta(hours=12))
         .exclude(status=Reservation.Status.CANCELLED)[:10],
-        "page_title": f"Table {table.label}",
+        "page_title": table.label,
     }
     if is_manager:
         context.update(
@@ -186,7 +186,7 @@ def table_edit(request, pk=None):
         table = form.save(commit=False)
         table.restaurant = request.restaurant
         table.save()
-        messages.success(request, f"Table {table.label} saved.")
+        messages.success(request, f"{table.label} saved.")
         return redirect(table)
     return render(request, "tables/form.html", {
         "form": form, "table": table, "page_title": f"Edit {table.label}" if table else "New table",

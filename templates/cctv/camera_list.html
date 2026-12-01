@@ -1,38 +1,41 @@
-{% extends "base.html" %}
-{% block content %}
-{% include "partials/settings_nav.html" %}
-<div class="toolbar">
-  <p class="text-body-secondary small mb-0">Video sources for Live CCTV. The worker <code>python manage.py run_cameras</code> reads them; credentials in stream URLs stay on the server.</p>
-  <a class="btn btn-primary" href="{% url 'cctv:camera_create' %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add camera</a>
-</div>
+{% extends "base_settings.html" %}
+{% load ui %}
+{% block settings_heading %}Cameras &amp; AI{% endblock %}
+{% block settings_subtitle %}The cameras watching your tables. Passwords inside camera addresses never leave the server.{% endblock %}
+{% block settings_actions %}<a class="btn btn-primary" href="{% url 'cctv:camera_create' %}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Add a camera</a>{% endblock %}
+{% block settings_content %}
 {% if cameras %}
-<div class="table-wrap"><div class="table-responsive">
-  <table class="table table-hover align-middle">
-    <thead><tr><th scope="col">Camera</th><th scope="col">Source</th><th scope="col">Status</th><th scope="col">Detector</th><th scope="col" class="num">Zones</th><th scope="col">Interval / confirm</th><th scope="col" class="text-end"><span class="visually-hidden">Actions</span></th></tr></thead>
-    <tbody>
-      {% for c in cameras %}
-      <tr>
-        <td class="fw-semibold">{{ c.name }}{% if not c.is_active %} <span class="badge text-bg-light border fw-normal">inactive</span>{% endif %}</td>
-        <td><span class="small">{{ c.get_source_type_display }}</span><div class="small text-body-secondary font-mono">{{ c.masked_source }}</div></td>
-        <td><span class="cctv-status st-{{ c.live_status|lower }}">{{ c.get_live_status_display|default:c.live_status }}</span>{% if c.last_error and not c.is_receiving %}<div class="small text-danger">{{ c.last_error|truncatechars:60 }}</div>{% endif %}</td>
-        <td class="small">{{ c.detector_name|default:"—" }}{% if c.detector_name %}<div class="text-body-secondary">dishes {% if c.detects_dishes %}yes{% else %}no{% endif %}</div>{% endif %}</td>
-        <td class="num">{{ c.zones.count }}</td>
-        <td class="small">{{ c.detection_interval_seconds }} s · {{ c.frames_to_confirm }} samples · min {{ c.min_confidence }}</td>
-        <td class="text-end text-nowrap">
-          <a class="btn btn-sm btn-outline-secondary" href="{% url 'cctv:zones' c.pk %}">Zones</a>
-          <a class="btn btn-sm btn-outline-secondary" href="{% url 'cctv:camera_edit' c.pk %}">Edit</a>
-          <form class="d-inline" method="post" action="{% url 'cctv:camera_delete' c.pk %}" data-confirm="Remove camera '{{ c.name }}' and its zones?" data-confirm-button="Remove">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" type="submit">Remove</button></form>
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</div></div>
+<div class="card">
+  <div class="card-header"><span class="card-title-wrap">Cameras {% help "settings_cameras" %}</span><a class="btn btn-sm btn-outline-secondary" href="{% url 'cctv:console' %}"><i class="bi bi-play-circle" aria-hidden="true"></i> Open the live view</a></div>
+  <div class="table-wrap"><div class="table-responsive">
+    <table class="table align-middle">
+      <thead><tr><th scope="col">Camera</th><th scope="col">Video source</th><th scope="col">Status</th><th scope="col">AI detector</th><th scope="col" class="num">Table zones</th><th scope="col">Checks</th><th scope="col" class="text-end"><span class="visually-hidden">Actions</span></th></tr></thead>
+      <tbody>
+        {% for c in cameras %}
+        <tr>
+          <td class="fw-bold">{{ c.name }}{% if not c.is_active %} {% include "partials/status_badge.html" with status="INACTIVE" label="Switched off" %}{% endif %}</td>
+          <td><span class="small fw-semibold">{{ c.get_source_type_display }}</span><div class="small text-body-secondary text-break">{{ c.masked_source|truncatechars:48 }}</div></td>
+          <td><span class="cctv-status st-{{ c.live_status|lower }}">{{ c.get_live_status_display|default:c.live_status }}</span>{% if c.last_error and not c.is_receiving %}<div class="small text-danger mt-1">{{ c.last_error|truncatechars:60 }}</div>{% endif %}</td>
+          <td class="small">{{ c.detector_name|default:"Not running" }}{% if c.detector_name %}<div class="text-body-secondary">Sees dishes: {% if c.detects_dishes %}yes{% else %}no{% endif %}</div>{% endif %}</td>
+          <td class="num">{{ c.zones.count }}</td>
+          <td class="small">Every {{ c.detection_interval_seconds }} s<div class="text-body-secondary">{{ c.frames_to_confirm }} matching looks to change</div></td>
+          <td class="text-end text-nowrap">
+            <a class="btn btn-sm btn-outline-secondary" href="{% url 'cctv:zones' c.pk %}"><i class="bi bi-bounding-box" aria-hidden="true"></i> Zones</a>
+            <a class="btn btn-sm btn-outline-secondary" href="{% url 'cctv:camera_edit' c.pk %}"><i class="bi bi-pencil" aria-hidden="true"></i> Edit</a>
+            <form class="d-inline" method="post" action="{% url 'cctv:camera_delete' c.pk %}" data-confirm="Remove the camera '{{ c.name }}' and all of its table zones? This cannot be undone." data-confirm-title="Remove this camera?" data-confirm-button="Remove camera">{% csrf_token %}<button class="btn btn-sm btn-outline-danger" type="submit"><i class="bi bi-trash3" aria-hidden="true"></i> Remove</button></form>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div></div>
+</div>
 {% else %}
   {% url 'cctv:camera_create' as create_url %}
-  {% include "partials/empty_state.html" with icon="bi-camera-video" title="No cameras yet" text="Add an RTSP/IP camera, a webcam (device 0) or a demo video file." action_url=create_url action_label="Add camera" %}
+  {% include "partials/empty_state.html" with icon="bi-camera-video" title="No cameras yet" text="Add an IP camera (RTSP), a webcam (device 0) or a demo video file." action_url=create_url action_label="Add a camera" %}
 {% endif %}
-<div class="card mt-3"><div class="card-body small">
-  <strong>Running the video worker.</strong> In a second terminal: <code>python manage.py run_cameras</code> (or <code>--camera ID</code> for one camera, <code>--once</code> to test). It uses <em>OpenCV's built-in people detector</em> out of the box (occupancy only). Install <code>ultralytics</code> to also detect tableware. Nothing in this app guesses a table is clean: cameras can mark tables occupied, empty or "dishes remaining"; a person confirms Ready.
-</div></div>
+<div class="cctv-explain">
+  <i class="bi bi-cpu" aria-hidden="true"></i>
+  <div><strong class="text-body">How the cameras work.</strong> The camera program (<code>python manage.py run_cameras</code>) reads each camera, runs the AI and sends each table's state here. It can mark a table taken, empty or left with dishes, but never "ready": a person always confirms that.</div>
+</div>
 {% endblock %}

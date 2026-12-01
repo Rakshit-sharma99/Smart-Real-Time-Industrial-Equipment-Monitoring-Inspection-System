@@ -1,36 +1,34 @@
-{% extends "base.html" %}
+{% extends "base_settings.html" %}
 {% load ui %}
-{% block content %}
-{% include "partials/settings_nav.html" with settings_tab="staff" %}
-<div class="page-header">
-  <div>
-    <h2>Staff</h2>
-    <p class="subtitle">{{ staff|length }} people at {{ request.restaurant.name }}</p>
-  </div>
-  <a class="btn btn-primary" href="{% url 'accounts:staff_create' %}"><i class="bi bi-person-plus" aria-hidden="true"></i> Add staff member</a>
-</div>
+{% block settings_heading %}Staff{% endblock %}
+{% block settings_subtitle %}{{ staff|length }} {{ staff|length|pluralize:"person,people" }} can sign in to {{ request.restaurant.name }}.{% endblock %}
+{% block settings_actions %}<a class="btn btn-primary" href="{% url 'accounts:staff_create' %}"><i class="bi bi-person-plus" aria-hidden="true"></i> Add a staff member</a>{% endblock %}
+{% block settings_content %}
 {% if staff %}
-<div class="table-wrap"><div class="table-responsive">
-  <table class="table table-hover align-middle">
-    <thead><tr><th scope="col">Name</th><th scope="col">Username</th><th scope="col">Role</th><th scope="col">Phone</th><th scope="col">Account</th><th scope="col" class="text-end"><span class="visually-hidden">Actions</span></th></tr></thead>
-    <tbody>
-      {% for member in staff %}
-      <tr>
-        <td class="fw-semibold">{{ member.get_full_name|default:"—" }}</td>
-        <td>{{ member.username }}</td>
-        <td>{{ member.profile.get_role_display }}</td>
-        <td>{{ member.profile.phone|default:"—" }}</td>
-        <td>{% if member.is_active %}{% include "partials/status_badge.html" with status="COMPLETED" label="Active" %}{% else %}{% include "partials/status_badge.html" with status="INACTIVE" label="Inactive" %}{% endif %}</td>
-        <td class="text-end text-nowrap">
-          <a class="btn btn-sm btn-outline-secondary" href="{% url 'accounts:staff_edit' member.pk %}">Edit</a>
-          <a class="btn btn-sm btn-outline-secondary" href="{% url 'accounts:staff_password' member.pk %}">Reset password</a>
-        </td>
-      </tr>
-      {% endfor %}
-    </tbody>
-  </table>
-</div></div>
+<div class="card">
+  <div class="card-header"><span class="card-title-wrap">Team {% help "settings_staff" %}</span></div>
+  <div class="table-wrap"><div class="table-responsive">
+    <table class="table align-middle">
+      <thead><tr><th scope="col">Person</th><th scope="col">Role</th><th scope="col">Phone</th><th scope="col">Account</th><th scope="col" class="text-end"><span class="visually-hidden">Actions</span></th></tr></thead>
+      <tbody>
+        {% for member in staff %}
+        <tr>
+          <td><span class="d-flex align-items-center gap-3"><span class="avatar" aria-hidden="true">{{ member|initials }}</span><span><span class="fw-bold d-block">{{ member.get_full_name|default:member.username }}</span><span class="small text-body-secondary">@{{ member.username }}</span></span></span></td>
+          <td>{% include "partials/status_badge.html" with status="NEUTRAL" label=member.profile.get_role_display %}</td>
+          <td>{{ member.profile.phone|default:"—" }}</td>
+          <td>{% if member.is_active %}{% include "partials/status_badge.html" with status="COMPLETED" label="Can sign in" %}{% else %}{% include "partials/status_badge.html" with status="INACTIVE" label="Switched off" %}{% endif %}</td>
+          <td class="text-end text-nowrap">
+            <a class="btn btn-sm btn-outline-secondary" href="{% url 'accounts:staff_edit' member.pk %}"><i class="bi bi-pencil" aria-hidden="true"></i> Edit</a>
+            <a class="btn btn-sm btn-outline-secondary" href="{% url 'accounts:staff_password' member.pk %}"><i class="bi bi-key" aria-hidden="true"></i> Reset password</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div></div>
+</div>
 {% else %}
-  {% include "partials/empty_state.html" with icon="bi-people" title="No staff yet" %}
+  {% url 'accounts:staff_create' as create_url %}
+  {% include "partials/empty_state.html" with icon="bi-people" title="No staff yet" text="Add waiters and receptionists so they can sign in." action_url=create_url action_label="Add a staff member" %}
 {% endif %}
 {% endblock %}

@@ -1,21 +1,56 @@
 {% load ui %}<aside class="app-sidebar offcanvas-lg offcanvas-start" tabindex="-1" id="appSidebar" aria-labelledby="appSidebarLabel">
   <div class="sidebar-inner">
     <div class="sidebar-brand">
-      <span class="brand-mark" aria-hidden="true"><i class="bi bi-grid-3x3-gap-fill"></i></span>
-      <span id="appSidebarLabel">{{ APP_NAME }}</span>
-      <button type="button" class="btn-close btn-close-white d-lg-none ms-auto" data-bs-dismiss="offcanvas" data-bs-target="#appSidebar" aria-label="Close menu"></button>
+      <a href="/" class="text-reset" id="appSidebarLabel" aria-label="{{ APP_NAME }} home">{% include "partials/logo.html" with tag="Table intelligence" %}</a>
+      <button type="button" class="btn-close btn-close-white d-lg-none" data-bs-dismiss="offcanvas" data-bs-target="#appSidebar" aria-label="Close menu"></button>
     </div>
-    {% if request.restaurant %}<div class="sidebar-restaurant">{{ request.restaurant.name }}</div>{% endif %}
+
+    {% if request.restaurant %}
+    <div class="sidebar-section-label">Restaurant</div>
+    <div class="sidebar-restaurant">
+      {% if switchable_restaurants %}
+      <div class="dropdown">
+        <button class="venue-card" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Switch restaurant, now {{ request.restaurant.name }}">
+          <span class="venue-mark" aria-hidden="true">{{ request.restaurant.name|slice:":1" }}</span>
+          <span class="min-w-0"><span class="venue-name d-block text-truncate">{{ request.restaurant.name }}</span><span class="venue-sub">Switch restaurant</span></span>
+          <i class="bi bi-chevron-expand" aria-hidden="true"></i>
+        </button>
+        <form class="dropdown-menu venue-menu" method="post" action="{% url 'core:switch_restaurant' %}">
+          {% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}">
+          {% for r in switchable_restaurants %}
+          <button class="dropdown-item{% if r.pk == request.restaurant.pk %} active{% endif %}" type="submit" name="restaurant" value="{{ r.pk }}">
+            <span class="venue-mark sm" aria-hidden="true">{{ r.name|slice:":1" }}</span>{{ r.name }}{% if r.pk == request.restaurant.pk %}<i class="bi bi-check2" aria-hidden="true"></i>{% endif %}
+          </button>
+          {% endfor %}
+        </form>
+      </div>
+      {% else %}
+      <div class="venue-card">
+        <span class="venue-mark" aria-hidden="true">{{ request.restaurant.name|slice:":1" }}</span>
+        <span class="min-w-0"><span class="venue-name d-block text-truncate">{{ request.restaurant.name }}</span><span class="venue-sub">{{ user_role_label }}</span></span>
+      </div>
+      {% endif %}
+    </div>
+    {% endif %}
+
+    <div class="sidebar-section-label">Menu</div>
     <nav class="sidebar-nav" aria-label="Main">
       {% for item in nav_items %}
         <a class="sidebar-link{% if nav_active == item.key %} active{% endif %}" href="{% url item.url_name %}"{% if nav_active == item.key %} aria-current="page"{% endif %}>
-          <i class="bi {{ item.icon }}" aria-hidden="true"></i><span>{{ item.label }}</span>{% with count=nav_badges|lookup:item.key %}{% if count %}<span class="nav-badge" aria-label="{{ count }} waiting">{{ count }}</span>{% endif %}{% endwith %}
+          <i class="bi {{ item.icon }}" aria-hidden="true"></i>
+          <span class="nav-text">{{ item.label }}<span class="nav-hint">{{ item.key|nav_hint }}</span></span>
+          {% with count=nav_badges|lookup:item.key %}{% if count %}<span class="nav-badge" aria-label="{{ count }} waiting">{{ count }}</span>{% endif %}{% endwith %}
         </a>
       {% endfor %}
     </nav>
+
     <div class="sidebar-footer">
-      <span class="role-chip"><i class="bi bi-person-badge" aria-hidden="true"></i> {{ user_role_label|default:"No role" }}</span>
-      <span class="sidebar-note">{{ user|person }}</span>
+      <span class="avatar" aria-hidden="true">{{ user|initials }}</span>
+      <span class="min-w-0"><span class="role-chip text-truncate">{{ user|person }}</span><span class="sidebar-note">{{ user_role_label|default:"No role" }}</span></span>
+      <form method="post" action="{% url 'accounts:logout' %}" class="ms-auto">
+        {% csrf_token %}
+        <button class="btn btn-icon" type="submit" aria-label="Sign out" title="Sign out"><i class="bi bi-box-arrow-right" aria-hidden="true"></i></button>
+      </form>
     </div>
   </div>
 </aside>

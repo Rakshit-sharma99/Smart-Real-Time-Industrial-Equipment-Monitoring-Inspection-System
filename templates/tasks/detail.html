@@ -3,6 +3,7 @@
 {% block content %}
 <div class="page-header">
   <div>
+    <span class="eyebrow">Task</span>
     <div class="d-flex flex-wrap align-items-center gap-2">
       <h2>{{ task.task_code }} · {{ task.table.label }}</h2>
       {% include "partials/status_badge.html" with status=task.status label=task.get_status_display %}
@@ -10,7 +11,7 @@
     </div>
     <p class="subtitle">{{ task.get_task_type_display }} · <a href="{{ task.table.get_absolute_url }}">{{ task.table.label }}, {{ task.table.section.name }}</a>{% if task.due_at %} · <span class="{% if task.is_overdue %}text-danger fw-semibold{% endif %}">{{ task|due_label }}</span> <span class="small">({{ task.due_at|when }})</span>{% endif %}</p>
   </div>
-  <a class="btn btn-outline-secondary" href="{% if is_waiter_user %}{% url 'tasks:waiter_home' %}{% else %}{% url 'tasks:list' %}{% endif %}">Back</a>
+  <a class="btn btn-outline-secondary" href="{% if is_waiter_user %}{% url 'tasks:waiter_home' %}{% else %}{% url 'tasks:list' %}{% endif %}"><i class="bi bi-arrow-left" aria-hidden="true"></i> Back to tasks</a>
 </div>
 
 <div class="row g-3">

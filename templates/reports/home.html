@@ -2,59 +2,75 @@
 {% load static ui %}
 {% block content %}
 <div class="page-header">
-  <div><h2>Reports</h2><p class="subtitle">{{ report.start_date|date:"d M Y" }} – {{ report.end_date|date:"d M Y" }} · {{ report.days }} day{{ report.days|pluralize }}</p></div>
-  <a class="btn btn-primary" href="{% url 'reports:operations_pdf' %}?{{ query }}"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> Download PDF</a>
+  <div>
+    <span class="eyebrow">Reports</span>
+    <h2>How {{ request.restaurant.name }} ran <span class="align-middle">{% help "reports" %}</span></h2>
+    <p class="subtitle">{{ report.start_date|date:"d M Y" }} – {{ report.end_date|date:"d M Y" }} · {{ report.days }} day{{ report.days|pluralize }}, built only from what cameras and staff recorded.</p>
+  </div>
+  <a class="btn btn-primary" href="{% url 'reports:operations_pdf' %}?{{ query }}"><i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i> Download as PDF</a>
 </div>
+
 <form class="filter-bar" method="get">
   <div><label class="form-label" for="{{ form.start.id_for_label }}">From</label>{{ form.start }}</div>
   <div><label class="form-label" for="{{ form.end.id_for_label }}">To</label>{{ form.end }}</div>
-  <div class="filter-actions"><button class="btn btn-primary" type="submit">Apply</button></div>
+  <div class="filter-actions"><button class="btn btn-primary" type="submit"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Show report</button></div>
   {% for error in form.end.errors %}<div class="w-100 invalid-feedback d-block">{{ error }}</div>{% endfor %}
 </form>
+
 {% if stale_tables or report.capped_sittings %}
-<div class="alert alert-warning d-flex gap-2" role="alert">
-  <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+<div class="alert alert-warning d-flex gap-3" role="alert">
+  <i class="bi bi-exclamation-triangle-fill fs-5" aria-hidden="true"></i>
   <div>
-    {% if stale_tables %}<strong>Stale tables – please verify:</strong>
+    {% if stale_tables %}<strong>Please check these tables:</strong>
     {% for t in stale_tables %}<a class="alert-link" href="{{ t.get_absolute_url }}">{{ t.label }}</a> ({{ t.timer|timer_text|lower }}){% if not forloop.last %}, {% endif %}{% endfor %}.{% endif %}
-    {% if report.capped_sittings %}<div class="small">{{ report.capped_sittings }} sitting{{ report.capped_sittings|pluralize }} in this period lasted longer than {{ request.restaurant.stale_after_minutes|minutes_label }} without anyone confirming {{ report.capped_sittings|pluralize:"it,them" }}; utilisation counts {{ report.capped_sittings|pluralize:"it,each" }} only up to that limit.</div>{% endif %}
+    {% if report.capped_sittings %}<div class="small">{{ report.capped_sittings }} sitting{{ report.capped_sittings|pluralize }} lasted longer than {{ request.restaurant.stale_after_minutes|minutes_label }} without anyone confirming {{ report.capped_sittings|pluralize:"it,them" }}; table use counts {{ report.capped_sittings|pluralize:"it,each" }} only up to that limit.</div>{% endif %}
   </div>
 </div>
 {% endif %}
-<p class="small text-body-secondary"><span class="measure-tag measured">Measured</span> counted or timed from recorded events · <span class="measure-tag estimate">Estimate</span> calculated from measured data with a stated assumption.</p>
 
-<div class="row g-3">
+<div class="d-flex align-items-center gap-2 mb-3 small text-body-secondary">
+  <span class="measure-tag measured">Measured</span> counted or timed from recorded events
+  <span class="measure-tag estimate ms-2">Estimate</span> calculated, with its assumption stated
+  {% help "measured" %}
+</div>
+
+<div class="figure-grid">
+  {% for f in report.figures %}
+  <div class="figure-card">
+    <span class="measure-tag {{ f.kind }}">{{ f.kind }}</span>
+    <div class="figure-label">{{ f.label }}</div>
+    <div class="figure-value">{% if f.value is None %}—{% else %}{{ f.value }} <small>{{ f.unit }}</small>{% endif %}</div>
+    {% if f.note %}<div class="figure-note">{{ f.note }}</div>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+
+<div class="row g-4">
   <div class="col-xl-7">
-    <div class="card"><div class="card-header">Summary</div>
-      <div class="table-wrap"><div class="table-responsive"><table class="table align-middle">
-        <tbody>{% for f in report.figures %}
-          <tr><td>{{ f.label }} <span class="measure-tag {{ f.kind }}">{{ f.kind }}</span>{% if f.note %}<div class="small text-body-secondary">{{ f.note }}</div>{% endif %}</td>
-            <td class="num fw-semibold">{% if f.value is None %}—{% else %}{{ f.value }} {{ f.unit }}{% endif %}</td></tr>
-        {% endfor %}</tbody></table></div></div>
+    <div class="card"><div class="card-header"><span class="card-title-wrap">Peak occupancy {% help "peak" %}</span><span class="measure-tag estimate">estimate</span></div>
+      <div class="card-body"><div class="chart-box"><canvas id="peakChart" role="img" aria-label="Average occupied tables per hour"></canvas></div>
+      <p class="small text-body-secondary mb-0 mt-3">Average tables in use each hour: opening hours ({{ request.restaurant.opens_at|time:"H:i" }}–{{ request.restaurant.closes_at|time:"H:i" }}) plus any other hour the camera or staff recorded guests.</p></div>
     </div>
-    <div class="card"><div class="card-header">When the restaurant gets busy <span class="measure-tag estimate">estimate</span></div>
+    <div class="card"><div class="card-header"><span class="card-title-wrap">When it gets busy {% help "busy" %}</span>
+      <span class="busy-legend">Quiet <span class="b1"></span><span class="b2"></span><span class="b3"></span><span class="b4"></span> Busy</span></div>
       {% if report.busy_grid %}
-      <div class="table-wrap"><div class="table-responsive"><table class="table table-sm align-middle busy-grid">
-        <thead><tr><th scope="col">Day</th>{% for h in report.busy_hours %}<th scope="col" class="num">{{ h|stringformat:"02d" }}</th>{% endfor %}</tr></thead>
+      <div class="table-wrap"><div class="table-responsive"><table class="table table-sm align-middle busy-grid mb-0">
+        <thead><tr><th scope="col">Day</th>{% for h in report.busy_hours %}<th scope="col">{{ h|stringformat:"02d" }}</th>{% endfor %}</tr></thead>
         <tbody>{% for weekday, by_hour in busy_rows %}<tr><th scope="row">{{ weekday }}</th>
-          {% for value, level in by_hour %}<td class="num busy-{{ level }}" title="{{ value }} tables busy on average">{% if value %}{{ value }}{% endif %}</td>{% endfor %}
+          {% for value, level in by_hour %}<td class="busy-{{ level }}" title="{{ value }} tables busy on average">{% if value %}{{ value }}{% endif %}</td>{% endfor %}
         </tr>{% endfor %}</tbody></table></div></div>
-      <p class="small text-body-secondary px-3">Average number of busy tables in each hour of each weekday (darker = busier). Use it with the staffing plan to schedule the right number of waiters.</p>
-      {% else %}<div class="card-body text-body-secondary">No sittings in this period yet.</div>{% endif %}
+      <p class="small text-body-secondary px-4 py-3 mb-0">Average busy tables in each hour of each weekday. Use it with the staffing plan to schedule waiters.</p>
+      {% else %}<div class="empty-state"><span class="empty-art" aria-hidden="true"><i class="bi bi-hourglass"></i></span><p class="empty-title">Not enough data yet</p><p class="empty-text">This fills in as the cameras record guests sitting down.</p></div>{% endif %}
     </div>
-    <div class="card"><div class="card-header">Daily summary <span class="small fw-normal text-body-secondary">week total: {{ week.seated }} parties · {{ week.guests }} guests · {{ week.tasks }} tasks</span></div>
+    <div class="card"><div class="card-header"><span class="card-title-wrap">Day by day</span><span class="small text-body-secondary">Week total: {{ week.seated }} parties · {{ week.guests }} guests · {{ week.tasks }} tasks</span></div>
       <div class="table-wrap"><div class="table-responsive"><table class="table table-sm align-middle">
-        <thead><tr><th scope="col">Date</th><th scope="col" class="num">Tables seated</th><th scope="col" class="num">Bookings</th><th scope="col" class="num">Guests</th><th scope="col" class="num">Tasks</th><th scope="col" class="num">Avg clean (min)</th><th scope="col" class="num">Inspections</th><th scope="col" class="num">Cancelled</th></tr></thead>
-        <tbody>{% for d in report.daily %}<tr><td class="text-nowrap">{{ d.date|date:"D d M" }}</td><td class="num">{{ d.sittings }}</td><td class="num">{{ d.seated }}</td><td class="num">{{ d.guests }}</td><td class="num">{{ d.tasks }}</td><td class="num">{{ d.avg_cleaning|default_if_none:"—" }}</td><td class="num">{{ d.inspections }}</td><td class="num">{{ d.cancelled }}</td></tr>{% endfor %}</tbody>
+        <thead><tr><th scope="col">Date</th><th scope="col" class="num">Tables seated</th><th scope="col" class="num">Bookings</th><th scope="col" class="num">Guests</th><th scope="col" class="num">Tasks</th><th scope="col" class="num">Avg. cleaning (min)</th><th scope="col" class="num">Table checks</th><th scope="col" class="num">Cancelled</th></tr></thead>
+        <tbody>{% for d in report.daily %}<tr><td class="text-nowrap fw-semibold">{{ d.date|date:"D d M" }}</td><td class="num">{{ d.sittings }}</td><td class="num">{{ d.seated }}</td><td class="num">{{ d.guests }}</td><td class="num">{{ d.tasks }}</td><td class="num">{{ d.avg_cleaning|default_if_none:"—" }}</td><td class="num">{{ d.inspections }}</td><td class="num">{{ d.cancelled }}</td></tr>{% endfor %}</tbody>
       </table></div></div>
     </div>
   </div>
   <div class="col-xl-5">
-    <div class="card"><div class="card-header">Peak occupancy <span class="measure-tag estimate">estimate</span></div>
-      <div class="card-body"><div class="chart-box"><canvas id="peakChart" role="img" aria-label="Average occupied tables per hour"></canvas></div>
-      <p class="small text-body-secondary mb-0 mt-2">Average number of occupied tables per hour: opening hours ({{ request.restaurant.opens_at|time:"H:i" }}–{{ request.restaurant.closes_at|time:"H:i" }}) plus any other hour the camera or staff recorded guests, rebuilt from the table history.</p></div>
-    </div>
-    <div class="card"><div class="card-header">Staffing plan <span class="measure-tag estimate">estimate</span></div>
+    <div class="card"><div class="card-header"><span class="card-title-wrap">Staffing plan {% help "staffing" %}</span><span class="measure-tag estimate">estimate</span></div>
       {% if report.staffing %}
       <div class="table-wrap"><div class="table-responsive"><table class="table table-sm align-middle">
         <thead><tr><th scope="col">Day</th>{% for s in report.staffing.0.shifts %}<th scope="col">{{ s.name }}</th>{% endfor %}</tr></thead>
@@ -62,22 +78,22 @@
           {% for s in row.shifts %}<td><strong>{{ s.waiters }} waiter{{ s.waiters|pluralize }}</strong>
             <div class="small text-body-secondary">{% if s.peak_tables %}busiest {{ s.peak_hour|stringformat:"02d" }}:00 · {{ s.peak_tables }} tables{% else %}quiet{% endif %}</div></td>{% endfor %}
         </tr>{% endfor %}</tbody></table></div></div>
-      <p class="small text-body-secondary px-3">One waiter per {{ request.restaurant.tables_per_waiter }} busy table{{ request.restaurant.tables_per_waiter|pluralize }} at the busiest hour of each shift (change it in Settings), from the average of each weekday in this period.</p>
-      {% else %}<div class="card-body text-body-secondary">No sittings in this period yet.</div>{% endif %}
+      <p class="small text-body-secondary px-4 py-3 mb-0">One waiter for every {{ request.restaurant.tables_per_waiter }} busy table{{ request.restaurant.tables_per_waiter|pluralize }} at the busiest hour of each shift (change it in Settings).</p>
+      {% else %}<div class="empty-state"><span class="empty-art" aria-hidden="true"><i class="bi bi-people"></i></span><p class="empty-title">Not enough data yet</p><p class="empty-text">The plan appears once guests have been recorded in this period.</p></div>{% endif %}
     </div>
-    <div class="card"><div class="card-header">Waiter task statistics</div>
+    <div class="card"><div class="card-header"><span class="card-title-wrap">Waiter tasks {% help "waiter_stats" %}</span></div>
       {% if report.waiters %}
       <div class="table-wrap"><div class="table-responsive"><table class="table table-sm align-middle">
-        <thead><tr><th scope="col">Waiter</th><th scope="col" class="num">Assigned</th><th scope="col" class="num">Done</th><th scope="col" class="num">Avg min</th><th scope="col" class="num">Late</th></tr></thead>
-        <tbody>{% for w in report.waiters %}<tr><td>{{ w.name }}</td><td class="num">{{ w.assigned }}</td><td class="num">{{ w.completed }}</td><td class="num">{{ w.avg_minutes|default_if_none:"—" }}</td><td class="num">{{ w.late }}</td></tr>{% endfor %}</tbody>
+        <thead><tr><th scope="col">Waiter</th><th scope="col" class="num">Given</th><th scope="col" class="num">Done</th><th scope="col" class="num">Avg. min</th><th scope="col" class="num">Late</th></tr></thead>
+        <tbody>{% for w in report.waiters %}<tr><td class="fw-semibold">{{ w.name }}</td><td class="num">{{ w.assigned }}</td><td class="num">{{ w.completed }}</td><td class="num">{{ w.avg_minutes|default_if_none:"—" }}</td><td class="num">{{ w.late }}</td></tr>{% endfor %}</tbody>
       </table></div></div>
-      {% else %}<div class="card-body text-body-secondary">No tasks completed in this period.</div>{% endif %}
+      {% else %}<div class="empty-state"><span class="empty-art" aria-hidden="true"><i class="bi bi-list-check"></i></span><p class="empty-title">No finished tasks yet</p><p class="empty-text">Tasks appear here once waiters complete them.</p></div>{% endif %}
     </div>
-    <div class="card"><div class="card-header">Table history PDF</div>
+    <div class="card"><div class="card-header"><span class="card-title-wrap">One table's history {% help "table_pdf" %}</span></div>
       <div class="card-body"><form class="d-flex gap-2" id="tableHistoryForm"><label class="visually-hidden" for="tableHistoryPick">Table</label>
         <select class="form-select" id="tableHistoryPick">{% for t in tables %}<option value="{% url 'reports:table_pdf' t.pk %}">{{ t.label }} · {{ t.section.name }}</option>{% endfor %}</select>
-        <button class="btn btn-outline-secondary" type="submit">PDF</button></form>
-      <p class="small text-body-secondary mb-0 mt-2">Inspections, audit log, tasks and bookings of one table (last 30 days).</p></div>
+        <button class="btn btn-outline-secondary" type="submit"><i class="bi bi-download" aria-hidden="true"></i> PDF</button></form>
+      <p class="small text-body-secondary mb-0 mt-3">Checks, state changes, tasks and bookings of one table over the last 30 days.</p></div>
     </div>
   </div>
 </div>
@@ -86,13 +102,31 @@
 {% block scripts %}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC" crossorigin="anonymous"></script>
 <script>
-  new Chart(document.getElementById("peakChart"), {
-    type: "bar",
-    data: { labels: JSON.parse(document.getElementById("peak-labels").textContent),
-            datasets: [{ label: "Seated tables (avg)", data: JSON.parse(document.getElementById("peak-values").textContent), backgroundColor: "#0f766e" }] },
-    options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } },
-               scales: { x: { ticks: { maxTicksLimit: 12, color: "#6b7280" }, grid: { display: false } }, y: { beginAtZero: true, ticks: { color: "#6b7280" }, grid: { color: "#eeeeeb" } } } }
-  });
-  document.getElementById("tableHistoryForm").addEventListener("submit", function (e) { e.preventDefault(); window.location.href = document.getElementById("tableHistoryPick").value; });
+  (function () {
+    const canvas = document.getElementById("peakChart");
+    const ctx = canvas.getContext("2d");
+    const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    Chart.defaults.font.family = "'Inter Tight', system-ui, sans-serif";
+    let chart = null;
+    function draw() {  // colours come from the light or dark theme
+      const fill = ctx.createLinearGradient(0, 0, 0, 280);
+      fill.addColorStop(0, css("--chart-1"));
+      fill.addColorStop(1, css("--chart-2"));
+      if (chart) chart.destroy();
+      chart = new Chart(canvas, {
+        type: "bar",
+        data: { labels: JSON.parse(document.getElementById("peak-labels").textContent),
+                datasets: [{ label: "Tables in use (average)", data: JSON.parse(document.getElementById("peak-values").textContent),
+                             backgroundColor: fill, hoverBackgroundColor: css("--brand"), borderRadius: 999, borderSkipped: false, maxBarThickness: 26 }] },
+        options: { responsive: true, maintainAspectRatio: false, animation: { duration: 1100, easing: "easeOutQuart" },
+                   plugins: { legend: { display: false }, tooltip: { backgroundColor: "rgba(14, 15, 17, 0.92)", titleColor: "#c4f22a", padding: 12, cornerRadius: 14, displayColors: false } },
+                   scales: { x: { ticks: { maxTicksLimit: 12, color: css("--chart-text") }, grid: { display: false }, border: { display: false } },
+                             y: { beginAtZero: true, ticks: { color: css("--chart-text") }, grid: { color: css("--chart-grid") }, border: { display: false } } } }
+      });
+    }
+    draw();
+    document.addEventListener("rs:theme", draw);
+    document.getElementById("tableHistoryForm").addEventListener("submit", function (e) { e.preventDefault(); window.location.href = document.getElementById("tableHistoryPick").value; });
+  })();
 </script>
 {% endblock %}

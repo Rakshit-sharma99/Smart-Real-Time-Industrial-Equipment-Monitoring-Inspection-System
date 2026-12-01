@@ -1,0 +1,16 @@
+{% extends "base.html" %}
+{# Every Settings page: the settings menu on the left, the page on the right. #}
+{% block content %}
+<div class="page-header">
+  <div>
+    <span class="eyebrow">Settings</span>
+    <h2>{% block settings_heading %}Settings{% endblock %}</h2>
+    <p class="subtitle">{% block settings_subtitle %}How your restaurant, team and account are set up.{% endblock %}</p>
+  </div>
+  <div class="page-actions">{% block settings_actions %}{% endblock %}</div>
+</div>
+<div class="settings-layout">
+  {% include "partials/settings_nav.html" %}
+  <div class="min-w-0">{% block settings_content %}{% endblock %}</div>
+</div>
+{% endblock %}

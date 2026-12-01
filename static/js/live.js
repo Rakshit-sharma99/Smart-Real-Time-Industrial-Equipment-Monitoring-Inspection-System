@@ -39,7 +39,7 @@
 
   // ------------------------------------------------------------------ indicator
   const LABELS = {
-    idle: "Idle", connecting: "Connecting…", live: "Updates on",
+    idle: "Idle", connecting: "Connecting…", live: "Live",
     polling: '<span class="d-none d-md-inline">Live updates: </span>polling', offline: "Offline",
   };
   const TITLES = {
@@ -83,7 +83,9 @@
       return;
     }
     if (!response.ok || sequence !== el._sequence) return; // failed, or a newer request is under way
-    el.innerHTML = await response.text();
+    const html = await response.text();
+    el.dispatchEvent(new CustomEvent("rs:before-update", { bubbles: true }));  // ui.js remembers what was there
+    el.innerHTML = html;
     if (el.matches(".notification-menu")) syncBell(el);
     el.dispatchEvent(new CustomEvent("rs:updated", { bubbles: true }));
   }

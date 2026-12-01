@@ -180,7 +180,7 @@ def build_operations_pdf(restaurant, report, compress=True):
 def build_table_history_pdf(table, days=30, compress=True):
     since = timezone.now() - timedelta(days=days)
     story = [
-        Paragraph(f"Table {text(table.label)} history", TITLE),
+        Paragraph(f"{text(table.label)} history", TITLE),
         Paragraph(f"{text(table.restaurant.name)} · {text(table.section.name)} · {table.capacity} seats · "
                   f"last {days} days", SMALL),
         Paragraph("Inspections", H2),
@@ -222,4 +222,4 @@ def build_table_history_pdf(table, days=30, compress=True):
         rows.append([r.reference, r.party_size, local(r.start_at), r.get_status_display(), local(r.seated_at), local(r.completed_at)])
     story.append(grid(rows, [22 * mm, 16 * mm, 32 * mm, 24 * mm, 32 * mm, 32 * mm]) if len(rows) > 1
                  else Paragraph("No reservations.", BODY))
-    return build_pdf(story, f"Table {table.label} history", compress=compress)
+    return build_pdf(story, f"{table.label} history", compress=compress)

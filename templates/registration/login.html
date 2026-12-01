@@ -1,22 +1,86 @@
 {% extends "base_minimal.html" %}
-{% block content %}
-<div class="auth-card">
-  <h1 class="h4 mb-1">Sign in</h1>
-  <p class="text-body-secondary mb-4">Restaurant floor, tasks and bookings</p>
-  <form method="post" novalidate>
-    {% csrf_token %}
-    {% if locked_out %}<div class="alert alert-danger" role="alert">Too many failed sign-in attempts. Wait 15 minutes and try again.</div>{% endif %}
-    {% include "partials/form_errors.html" %}
-    {% include "partials/form_field.html" with field=form.username %}
-    {% include "partials/form_field.html" with field=form.password %}
-    <input type="hidden" name="next" value="{{ next }}">
-    <button class="btn btn-primary w-100" type="submit"><i class="bi bi-box-arrow-in-right" aria-hidden="true"></i> Sign in</button>
-  </form>
-  {% if DEBUG %}
-  <div class="demo-hint">
-    <i class="bi bi-info-circle" aria-hidden="true"></i>
-    Demo accounts: <code>manager_demo</code>, <code>waiter_demo</code>, <code>reception_demo</code> (more in the README). Password: <code>DEMO_PASSWORD</code> from <code>.env</code>.
-  </div>
-  {% endif %}
+{% block body_class %}{% endblock %}
+{% block page %}
+<div class="auth-shell">
+  <section class="auth-art" aria-hidden="true">
+    {% include "partials/logo.html" with size="lg" tag="Table intelligence" %}
+    <div>
+      <h2 class="auth-headline">Every table, <em>seen</em>.<br>Every guest, served.</h2>
+      <p class="auth-lede">Your CCTV watches the floor so your team doesn't have to: who is seated, which table needs clearing and when the next one frees up.</p>
+      <div class="mini-floor" id="miniFloor">
+        <div class="mini-table" data-s="seated"><b>Table 1</b><span>Guests seated</span></div>
+        <div class="mini-table" data-s="free"><b>Table 2</b><span>Free</span></div>
+        <div class="mini-table" data-s="dirty"><b>Table 3</b><span>Needs cleaning</span></div>
+        <div class="mini-table" data-s="free"><b>Table 4</b><span>Free</span></div>
+        <div class="mini-table" data-s="seated"><b>Table 5</b><span>Guests seated</span></div>
+        <div class="mini-table" data-s="free"><b>Table 6</b><span>Free</span></div>
+      </div>
+    </div>
+    <div class="auth-points">
+      <span><i class="bi bi-camera-video"></i> AI camera view</span>
+      <span><i class="bi bi-lightning-charge"></i> Live on every screen</span>
+      <span><i class="bi bi-graph-up-arrow"></i> Honest reports</span>
+    </div>
+  </section>
+
+  <section class="auth-form-side">
+    <button class="btn theme-toggle" type="button" data-theme-toggle aria-label="Switch between light and dark" title="Light or dark"><i class="bi bi-moon-stars" aria-hidden="true"></i><i class="bi bi-sun" aria-hidden="true"></i></button>
+    <main class="auth-form-wrap" id="main">
+      <div class="d-lg-none">{% include "partials/logo.html" with size="lg" %}</div>
+      <h1>Welcome back</h1>
+      <p class="text-body-secondary mb-4">Sign in to see your floor, tasks and bookings.</p>
+      {% include "partials/messages.html" %}
+      <form method="post" novalidate>
+        {% csrf_token %}
+        {% if locked_out %}<div class="alert alert-danger" role="alert"><i class="bi bi-lock-fill" aria-hidden="true"></i> Too many wrong passwords. Wait 15 minutes, then try again.</div>{% endif %}
+        {% include "partials/form_errors.html" %}
+        <div class="mb-3">
+          <label class="form-label" for="{{ form.username.id_for_label }}">Username</label>
+          {{ form.username }}
+          {% for error in form.username.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+        </div>
+        <div class="mb-4">
+          <label class="form-label" for="{{ form.password.id_for_label }}">Password</label>
+          <div class="password-wrap">
+            {{ form.password }}
+            <button class="password-toggle" type="button" aria-label="Show password"><i class="bi bi-eye" aria-hidden="true"></i></button>
+          </div>
+          {% for error in form.password.errors %}<div class="invalid-feedback d-block">{{ error }}</div>{% endfor %}
+        </div>
+        <input type="hidden" name="next" value="{{ next }}">
+        <button class="btn btn-primary btn-lg w-100" type="submit">Sign in <i class="bi bi-arrow-right" aria-hidden="true"></i></button>
+      </form>
+      {% if DEBUG %}
+      <div class="demo-hint">
+        <strong class="text-body"><i class="bi bi-info-circle" aria-hidden="true"></i> Demo accounts</strong><br>
+        Manager <code>manager_demo</code> · Waiter <code>waiter_demo</code> · Receptionist <code>reception_demo</code>.<br>
+        Password: <code>DEMO_PASSWORD</code> from your <code>.env</code> file.
+      </div>
+      {% endif %}
+    </main>
+  </section>
 </div>
+{% endblock %}
+{% block scripts %}
+<script>
+  /* The little floor on the left changes like a real evening. */
+  (function () {
+    const tables = Array.from(document.querySelectorAll("#miniFloor .mini-table"));
+    const next = { free: "seated", seated: "dirty", dirty: "free" };
+    const words = { free: "Free", seated: "Guests seated", dirty: "Needs cleaning" };
+    if (!tables.length || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches)) return;
+    if (window.gsap) {
+      gsap.from(".auth-headline, .auth-lede", { y: 24, opacity: 0, duration: 0.9, ease: "expo.out", stagger: 0.1 });
+      gsap.from(tables, { y: 20, opacity: 0, scale: 0.9, duration: 0.7, ease: "expo.out", stagger: 0.07, delay: 0.2 });
+      gsap.from(".auth-form-wrap > *", { y: 16, opacity: 0, duration: 0.7, ease: "expo.out", stagger: 0.06, delay: 0.1 });
+    }
+    setInterval(function () {
+      const t = tables[Math.floor(Math.random() * tables.length)];
+      const s = next[t.dataset.s];
+      t.dataset.s = s;
+      t.querySelector("span").textContent = words[s];
+      if (window.gsap) gsap.fromTo(t, { scale: 0.92 }, { scale: 1, duration: 0.7, ease: "back.out(2.5)" });
+    }, 1800);
+  })();
+</script>
 {% endblock %}

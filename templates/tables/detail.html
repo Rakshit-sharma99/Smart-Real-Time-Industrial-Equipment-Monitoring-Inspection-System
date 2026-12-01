@@ -3,15 +3,16 @@
 {% block content %}
 <div class="page-header">
   <div>
-    <h2>Table {{ table.label }}</h2>
+    <span class="eyebrow">Table</span>
+    <h2>{{ table.label }}</h2>
     <p class="subtitle">{{ table.section.name }}{% if table.section.floor %} · {{ table.section.floor }}{% endif %} · {{ table.capacity }} seats{% if not table.is_active %} · <strong>deactivated</strong>{% endif %}</p>
   </div>
   <div class="page-actions">
-    {% if can_inspect %}<a class="btn btn-primary" href="{% url 'inspections:inspect' table.pk %}"><i class="bi bi-clipboard2-check" aria-hidden="true"></i> Check table</a>{% endif %}
-    {% if is_manager_user %}<a class="btn btn-outline-secondary" href="{% url 'tasks:create' %}?table={{ table.pk }}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Waiter task</a>{% endif %}
-    {% if is_manager_user or is_receptionist_user %}<a class="btn btn-outline-secondary" href="{% url 'reservations:desk' %}?guests={{ table.capacity }}"><i class="bi bi-calendar-plus" aria-hidden="true"></i> Booking</a>{% endif %}
-    {% if is_manager_user and table.zones.exists %}<a class="btn btn-outline-secondary" href="{% url 'cctv:console_camera' table.zones.first.camera_id %}"><i class="bi bi-camera-video" aria-hidden="true"></i> Live CCTV</a>{% endif %}
-    {% if is_manager_user %}<a class="btn btn-outline-secondary" href="{% url 'reports:table_pdf' table.pk %}"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> History PDF</a>{% endif %}
+    {% if can_inspect %}<a class="btn btn-primary" href="{% url 'inspections:inspect' table.pk %}"><i class="bi bi-clipboard2-check" aria-hidden="true"></i> Check this table</a>{% endif %}
+    {% if is_manager_user %}<a class="btn btn-outline-secondary" href="{% url 'tasks:create' %}?table={{ table.pk }}"><i class="bi bi-plus-lg" aria-hidden="true"></i> Give a waiter a task</a>{% endif %}
+    {% if is_manager_user or is_receptionist_user %}<a class="btn btn-outline-secondary" href="{% url 'reservations:desk' %}?guests={{ table.capacity }}"><i class="bi bi-calendar-plus" aria-hidden="true"></i> Book this table</a>{% endif %}
+    {% if is_manager_user and table.zones.exists %}<a class="btn btn-outline-secondary" href="{% url 'cctv:console_camera' table.zones.first.camera_id %}"><i class="bi bi-camera-video" aria-hidden="true"></i> See it on camera</a>{% endif %}
+    {% if is_manager_user %}<a class="btn btn-outline-secondary" href="{% url 'reports:table_pdf' table.pk %}"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> History as PDF</a>{% endif %}
   </div>
 </div>
 
@@ -71,7 +72,7 @@
     <div class="card">
       <div class="card-header">QR code</div>
       <div class="card-body text-center">
-        <img class="qr-image" src="{% url 'tables:qr_png' table.pk %}" alt="QR code for table {{ table.label }}" width="180" height="180">
+        <img class="qr-image" src="{% url 'tables:qr_png' table.pk %}" alt="QR code for {{ table.label }}" width="180" height="180">
         <p class="small text-body-secondary mt-2 mb-2">Staff scan this to inspect the table (sign-in required).</p>
         {% if is_manager_user %}
         <div class="d-flex gap-2 justify-content-center">

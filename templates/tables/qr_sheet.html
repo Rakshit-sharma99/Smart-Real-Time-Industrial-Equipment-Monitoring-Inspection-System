@@ -35,7 +35,7 @@
     {% for t in labels %}
     <div class="qr-card">
       <div class="qr-app">{{ APP_NAME }}</div>
-      <img src="{% url 'tables:qr_png' t.pk %}" alt="QR code for table {{ t.label }}">
+      <img src="{% url 'tables:qr_png' t.pk %}" alt="QR code for {{ t.label }}">
       <div class="qr-number">{{ t.label }}</div>
       <div class="qr-meta">{{ t.section.name }} · {{ t.capacity }} seats</div>
       <div class="qr-hint">Staff: scan to inspect · sign-in required</div>

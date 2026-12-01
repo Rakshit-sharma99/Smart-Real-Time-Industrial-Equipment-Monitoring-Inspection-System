@@ -1,19 +1,20 @@
-{% extends "base.html" %}
-{% block content %}
-<div class="row"><div class="col-lg-7 col-xl-5">
-  <div class="card">
-    <div class="card-header">{% if table %}Edit table {{ table.label }}{% else %}New table{% endif %}</div>
+{% extends "base_settings.html" %}
+{% load ui %}
+{% block settings_heading %}{% if table %}Edit {{ table.label }}{% else %}Add a table{% endif %}{% endblock %}
+{% block settings_subtitle %}Seats, section and responsible waiter. A QR code is made automatically.{% endblock %}
+{% block settings_content %}
+  <div class="card card-narrow">
+    <div class="card-header"><span class="card-title-wrap">{% if table %}Edit {{ table.label }}{% else %}New table{% endif %} {% help "settings_tables" %}</span></div>
     <div class="card-body">
       <form method="post" novalidate>
         {% csrf_token %}
         {% include "partials/form_errors.html" %}
         {% for field in form %}{% include "partials/form_field.html" %}{% endfor %}
         <div class="form-actions">
-          <button class="btn btn-primary" type="submit">Save table</button>
+          <button class="btn btn-primary" type="submit"><i class="bi bi-check2" aria-hidden="true"></i> Save table</button>
           <a class="btn btn-outline-secondary" href="{% if table %}{{ table.get_absolute_url }}{% else %}{% url 'tables:manage' %}{% endif %}">Cancel</a>
         </div>
       </form>
     </div>
   </div>
-</div></div>
 {% endblock %}

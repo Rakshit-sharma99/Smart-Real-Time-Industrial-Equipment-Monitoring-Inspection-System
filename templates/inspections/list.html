@@ -3,6 +3,7 @@
 {% block content %}
 <div class="page-header">
   <div>
+    <span class="eyebrow">Table checks</span>
     <h2>{{ page_title }}</h2>
     <p class="subtitle">{{ page_obj.paginator.count|default:0 }} inspection{{ page_obj.paginator.count|pluralize }}</p>
   </div>
@@ -12,8 +13,8 @@
   <div><label class="form-label" for="{{ filter_form.table.id_for_label }}">Table number</label>{{ filter_form.table }}</div>
   <div><label class="form-label" for="{{ filter_form.source.id_for_label }}">Source</label>{{ filter_form.source }}</div>
   <div class="filter-actions">
-    <button class="btn btn-primary" type="submit"><i class="bi bi-funnel" aria-hidden="true"></i> Filter</button>
-    {% if request.GET %}<a class="btn btn-outline-secondary" href="{% url 'inspections:list' %}">Reset</a>{% endif %}
+    <button class="btn btn-primary" type="submit"><i class="bi bi-funnel" aria-hidden="true"></i> Show checks</button>
+    {% if request.GET %}<a class="btn btn-outline-secondary" href="{% url 'inspections:list' %}">Clear filters</a>{% endif %}
   </div>
 </form>
 {% if inspections %}

@@ -1,19 +1,20 @@
-{% extends "base.html" %}
-{% block content %}
-<div class="row"><div class="col-lg-8 col-xl-6">
-  <div class="card">
-    <div class="card-header">{% if member %}Edit {{ member.username }}{% else %}Add a staff member{% endif %}</div>
+{% extends "base_settings.html" %}
+{% load ui %}
+{% block settings_heading %}{% if member %}Edit {{ member.get_full_name|default:member.username }}{% else %}Add a staff member{% endif %}{% endblock %}
+{% block settings_subtitle %}Their role decides what they see; waiters can be given their own tables.{% endblock %}
+{% block settings_content %}
+  <div class="card card-narrow">
+    <div class="card-header"><span class="card-title-wrap">{% if member %}Edit {{ member.username }}{% else %}Add a staff member{% endif %} {% help "settings_staff" %}</span></div>
     <div class="card-body">
       <form method="post" novalidate>
         {% csrf_token %}
         {% include "partials/form_errors.html" %}
         {% for field in form %}{% include "partials/form_field.html" %}{% endfor %}
         <div class="form-actions">
-          <button class="btn btn-primary" type="submit">Save</button>
+          <button class="btn btn-primary" type="submit"><i class="bi bi-check2" aria-hidden="true"></i> Save</button>
           <a class="btn btn-outline-secondary" href="{% url 'accounts:staff_list' %}">Cancel</a>
         </div>
       </form>
     </div>
   </div>
-</div></div>
 {% endblock %}

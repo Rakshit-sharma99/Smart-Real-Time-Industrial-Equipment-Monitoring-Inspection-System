@@ -10,11 +10,11 @@
 <form method="post" class="quick-check" data-once>
   {% csrf_token %}
   <button class="quick-btn state-seated{% if table.state == 'seated' %} is-current{% endif %}" type="submit" name="quick" value="seated">
-    <i class="bi bi-people-fill" aria-hidden="true"></i><span>Seated</span><small>Guests at the table</small></button>
+    <i class="bi bi-people-fill" aria-hidden="true"></i><span>Guests seated</span><small>Someone is sitting at the table</small></button>
   <button class="quick-btn state-dirty{% if table.state == 'dirty' %} is-current{% endif %}" type="submit" name="quick" value="dirty">
-    <i class="bi bi-cup-straw" aria-hidden="true"></i><span>Dirty</span><small>Empty, needs cleaning</small></button>
+    <i class="bi bi-cup-straw" aria-hidden="true"></i><span>Needs cleaning</span><small>Guests left, dishes still on it</small></button>
   <button class="quick-btn state-free{% if table.state == 'free' %} is-current{% endif %}" type="submit" name="quick" value="ready">
-    <i class="bi bi-check-circle-fill" aria-hidden="true"></i><span>Ready</span><small>Clean, chairs set, free</small></button>
+    <i class="bi bi-check-circle-fill" aria-hidden="true"></i><span>Free and ready</span><small>Clean, chairs set, ready for guests</small></button>
 </form>
 
 <details class="check-more"{% if form.errors %} open{% endif %}>

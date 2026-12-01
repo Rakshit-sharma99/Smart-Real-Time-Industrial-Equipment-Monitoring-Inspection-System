@@ -12,7 +12,7 @@
     try { sessionStorage.setItem(KEY, JSON.stringify(filter)); } catch (e) { /* private mode */ }
   }
 
-  function apply() {
+  function apply(animate) {
     let shown = 0;
     screen.querySelectorAll(".table-tile").forEach(function (tile) {
       const visible = (!filter.state || tile.dataset.state === filter.state) &&
@@ -28,6 +28,12 @@
     });
     const none = screen.querySelector(".floor-none");
     if (none) none.hidden = shown > 0;
+    const reduce = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (animate && window.gsap && !reduce) {
+      window.gsap.fromTo(screen.querySelectorAll(".table-tile:not([hidden])"),
+        { y: 14, opacity: 0, scale: 0.96 },
+        { y: 0, opacity: 1, scale: 1, duration: 0.45, ease: "expo.out", stagger: 0.03, clearProps: "transform,opacity" });
+    }
   }
 
   screen.addEventListener("click", function (event) {
@@ -43,9 +49,9 @@
       return;
     }
     save();
-    apply();
+    apply(true);
   });
-  screen.addEventListener("rs:updated", apply);
+  screen.addEventListener("rs:updated", function () { apply(false); });
   apply();
 
   // A drawer marked data-auto-open (search results, a failed booking) opens on load.

@@ -1,8 +1,9 @@
 {% extends "base.html" %}
+{% load ui %}
 {% block content %}
 <div class="page-header">
-  <div><h2>Hi {{ user.first_name|default:user.username }}</h2></div>
-  <a class="btn btn-outline-secondary" href="{% url 'inspections:scanner' %}"><i class="bi bi-qr-code-scan" aria-hidden="true"></i> Scan</a>
+  <div><span class="eyebrow">My work</span><h2>Hi, {{ user.first_name|default:user.username }} <span class="align-middle">{% help "my_work" %}</span></h2><p class="subtitle">Your tasks first, then the tables you look after.</p></div>
+  <a class="btn btn-outline-secondary" href="{% url 'inspections:scanner' %}"><i class="bi bi-qr-code-scan" aria-hidden="true"></i> Scan a table code</a>
 </div>
 <div data-live-fragment="{% url 'tasks:waiter_fragment' %}" data-live-topics="tasks tables">
   {% include "tasks/_waiter_board.html" %}

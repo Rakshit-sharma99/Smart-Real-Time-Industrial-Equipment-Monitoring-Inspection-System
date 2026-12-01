@@ -91,7 +91,7 @@ class AttentionTests(TestCase):
 
         tables = services.with_status(services.live_tables(self.restaurant))
         items = overview.attention_items(self.restaurant, tables)
-        self.assertEqual([i["table"].label for i in items], ["T14", "T7", "T21"])
+        self.assertEqual([i["table"].label for i in items], ["Table 14", "Table 7", "Table 21"])
         self.assertIn("please verify", items[0]["title"])
         self.assertEqual(items[-1]["title"], "has no waiter")
 

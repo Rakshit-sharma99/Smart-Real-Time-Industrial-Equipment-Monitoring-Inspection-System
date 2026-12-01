@@ -2,6 +2,7 @@
 {% block content %}
 <div class="page-header">
   <div>
+    <span class="eyebrow">All tables</span>
     <h2>Floor</h2>
     <p class="subtitle">{{ floor_summary.total }} tables · {{ floor_summary.ready }} ready · {{ floor_summary.occupied }} occupied · {{ floor_summary.needs_cleaning|add:floor_summary.cleaning }} need cleaning · {{ floor_summary.reserved }} reserved · {{ floor_summary.blocked }} blocked{% if floor_summary.stale %} · <a class="text-warning-emphasis fw-semibold" href="?status=stale">{{ floor_summary.stale }} stale</a>{% endif %}</p>
   </div>

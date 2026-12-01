@@ -1,25 +1,30 @@
-{# "+ Walk-in" and "+ Booking" side drawers on the Floor screen. #}
+{% load ui %}{# "Seat a walk-in", "Add to queue" and "New booking" side drawers on the Floor screen. #}
 <div class="offcanvas offcanvas-end drawer" tabindex="-1" id="walkInDrawer" aria-labelledby="walkInDrawerLabel"{% if open_drawer == "walkin" %} data-auto-open{% endif %}>
   <div class="offcanvas-header">
-    <h2 class="offcanvas-title h5" id="walkInDrawerLabel">Seat a walk-in</h2>
+    <div>
+      <span class="eyebrow">Walk-in</span>
+      <h2 class="offcanvas-title" id="walkInDrawerLabel">Seat guests without a booking {% help "walkin" %}</h2>
+      <p class="drawer-sub">Only tables that are free and clean right now are offered.</p>
+    </div>
     <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
   </div>
   <div class="offcanvas-body">
     {% if ready_now %}
+    <ol class="drawer-steps"><li>How many guests are there?</li><li>Pick one of the free tables.</li><li>Press Seat now. The table turns blue for everyone.</li></ol>
     <form method="post" action="{% url 'reservations:walk_in' %}" class="d-grid gap-3" novalidate data-once>
       {% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}">
-      <div><label class="form-label" for="{{ walk_in_form.guests.id_for_label }}">Guests</label>{{ walk_in_form.guests }}</div>
+      <div><label class="form-label" for="{{ walk_in_form.guests.id_for_label }}">Number of guests</label>{{ walk_in_form.guests }}</div>
       <div><label class="form-label" for="{{ walk_in_form.table.id_for_label }}">Free table</label>{{ walk_in_form.table }}</div>
-      <div><label class="form-label" for="{{ walk_in_form.customer_name.id_for_label }}">Name <span class="text-body-secondary">(optional)</span></label>{{ walk_in_form.customer_name }}</div>
+      <div><label class="form-label" for="{{ walk_in_form.customer_name.id_for_label }}">Guest name <span class="text-body-secondary fw-normal">(optional)</span></label>{{ walk_in_form.customer_name }}</div>
       <button class="btn btn-primary btn-lg" type="submit"><i class="bi bi-door-open" aria-hidden="true"></i> Seat now</button>
     </form>
     {% else %}
     <div class="empty-state">
       <span class="empty-art" aria-hidden="true"><i class="bi bi-hourglass-split"></i></span>
-      <p class="empty-title">No free table right now</p>
-      <p class="empty-text">Put the guests in the queue: the app tells you which table frees up first.</p>
-      <button class="btn btn-primary" type="button" data-bs-toggle="offcanvas" data-bs-target="#queueDrawer">Add to the queue</button>
-      <button class="btn btn-outline-secondary" type="button" data-bs-toggle="offcanvas" data-bs-target="#bookingDrawer">Make a booking</button>
+      <p class="empty-title">No table is free right now</p>
+      <p class="empty-text">Add the guests to the queue: the app tells them which table frees up first and roughly when.</p>
+      <button class="btn btn-primary" type="button" data-bs-toggle="offcanvas" data-bs-target="#queueDrawer"><i class="bi bi-hourglass-split" aria-hidden="true"></i> Add to the queue</button>
+      <button class="btn btn-outline-secondary" type="button" data-bs-toggle="offcanvas" data-bs-target="#bookingDrawer"><i class="bi bi-calendar-plus" aria-hidden="true"></i> Book for later</button>
     </div>
     {% endif %}
   </div>
@@ -27,16 +32,20 @@
 
 <div class="offcanvas offcanvas-end drawer" tabindex="-1" id="queueDrawer" aria-labelledby="queueDrawerLabel"{% if open_drawer == "queue" %} data-auto-open{% endif %}>
   <div class="offcanvas-header">
-    <h2 class="offcanvas-title h5" id="queueDrawerLabel">Add to the queue</h2>
+    <div>
+      <span class="eyebrow">Door queue</span>
+      <h2 class="offcanvas-title" id="queueDrawerLabel">Add guests to the queue {% help "queue" %}</h2>
+      <p class="drawer-sub">For guests waiting at the door while the room is full.</p>
+    </div>
     <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
   </div>
   <div class="offcanvas-body">
-    <p class="small text-body-secondary">For guests waiting at the door. The app quotes their wait from the table that frees up first, based on how long each group has been eating.</p>
+    <ol class="drawer-steps"><li>Enter the party size and, if you like, a name and phone.</li><li>The app picks the table that frees up first for that size.</li><li>When it is free, press Seat on the Floor screen.</li></ol>
     <form method="post" action="{% url 'reservations:waitlist_add' %}" class="d-grid gap-3" novalidate data-once>
       {% csrf_token %}<input type="hidden" name="next" value="{{ request.path }}">
-      <div><label class="form-label" for="{{ waitlist_form.guests.id_for_label }}">Guests</label>{{ waitlist_form.guests }}</div>
-      <div><label class="form-label" for="{{ waitlist_form.customer_name.id_for_label }}">Name <span class="text-body-secondary">(optional)</span></label>{{ waitlist_form.customer_name }}</div>
-      <div><label class="form-label" for="{{ waitlist_form.phone.id_for_label }}">Phone <span class="text-body-secondary">(optional)</span></label>{{ waitlist_form.phone }}</div>
+      <div><label class="form-label" for="{{ waitlist_form.guests.id_for_label }}">Number of guests</label>{{ waitlist_form.guests }}</div>
+      <div><label class="form-label" for="{{ waitlist_form.customer_name.id_for_label }}">Guest name <span class="text-body-secondary fw-normal">(optional)</span></label>{{ waitlist_form.customer_name }}</div>
+      <div><label class="form-label" for="{{ waitlist_form.phone.id_for_label }}">Phone number <span class="text-body-secondary fw-normal">(optional)</span></label>{{ waitlist_form.phone }}</div>
       <button class="btn btn-primary btn-lg" type="submit"><i class="bi bi-hourglass-split" aria-hidden="true"></i> Add and quote the wait</button>
     </form>
   </div>
@@ -44,16 +53,20 @@
 
 <div class="offcanvas offcanvas-end drawer" tabindex="-1" id="bookingDrawer" aria-labelledby="bookingDrawerLabel"{% if open_drawer == "booking" %} data-auto-open{% endif %}>
   <div class="offcanvas-header">
-    <h2 class="offcanvas-title h5" id="bookingDrawerLabel">New booking</h2>
+    <div>
+      <span class="eyebrow">Booking</span>
+      <h2 class="offcanvas-title" id="bookingDrawerLabel">Reserve a table {% help "booking" %}</h2>
+      <p class="drawer-sub">Find a free table first, then add the guest's details.</p>
+    </div>
     <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Close"></button>
   </div>
   <div class="offcanvas-body">
-    <form method="get" action="{{ request.path }}" class="row g-2 mb-3">
-      <div class="col-6"><label class="form-label small" for="{{ search_form.date.id_for_label }}">Date</label>{{ search_form.date }}</div>
-      <div class="col-6"><label class="form-label small" for="{{ search_form.time.id_for_label }}">Time</label>{{ search_form.time }}</div>
-      <div class="col-4"><label class="form-label small" for="{{ search_form.guests.id_for_label }}">Guests</label>{{ search_form.guests }}</div>
-      <div class="col-8"><label class="form-label small" for="{{ search_form.section.id_for_label }}">Section</label>{{ search_form.section }}</div>
-      <div class="col-12"><button class="btn btn-outline-secondary w-100" type="submit"><i class="bi bi-search" aria-hidden="true"></i> Find a table</button></div>
+    <form method="get" action="{{ request.path }}" class="row g-3 mb-4">
+      <div class="col-6"><label class="form-label" for="{{ search_form.date.id_for_label }}">Date</label>{{ search_form.date }}</div>
+      <div class="col-6"><label class="form-label" for="{{ search_form.time.id_for_label }}">Time</label>{{ search_form.time }}</div>
+      <div class="col-5"><label class="form-label" for="{{ search_form.guests.id_for_label }}">Guests</label>{{ search_form.guests }}</div>
+      <div class="col-7"><label class="form-label" for="{{ search_form.section.id_for_label }}">Section</label>{{ search_form.section }}</div>
+      <div class="col-12"><button class="btn btn-outline-secondary w-100" type="submit"><i class="bi bi-search" aria-hidden="true"></i> Find free tables</button></div>
       {% for error in search_form.time.errors %}<div class="col-12 invalid-feedback d-block">{{ error }}</div>{% endfor %}
     </form>
 
@@ -68,22 +81,22 @@
       <input type="hidden" name="section" value="{{ search_form.section.value|default:'' }}">
       <input type="hidden" name="duration" value="{{ search_form.duration.value|default:'' }}">
       {% if suggestions %}
-      <p class="small text-body-secondary mb-2">{{ suggestions|length }} table{{ suggestions|pluralize }} free for {{ search_form.guests.value }} guest{{ search_form.guests.value|pluralize }}</p>
-      <div class="suggest-list mb-3">
+      <p class="form-label mb-2">{{ suggestions|length }} table{{ suggestions|pluralize }} free for {{ search_form.guests.value }} guest{{ search_form.guests.value|pluralize }}</p>
+      <div class="suggest-list mb-4">
         {% for t in suggestions %}
         <label class="suggest-option"><input class="form-check-input" type="radio" name="table" value="{{ t.pk }}"{% if forloop.first %} checked{% endif %}>
-          <span><strong>{{ t.label }}</strong> · {{ t.capacity }} seats · {{ t.section.name }}</span></label>
+          <span><strong>{{ t.label }}</strong><br><span class="small text-body-secondary">{{ t.capacity }} seats · {{ t.section.name }}</span></span></label>
         {% endfor %}
       </div>
       {% include "partials/form_field.html" with field=booking_form.customer_name %}
       {% include "partials/form_field.html" with field=booking_form.phone %}
       {% include "partials/form_field.html" with field=booking_form.remarks %}
-      <button class="btn btn-primary btn-lg w-100" type="submit"><i class="bi bi-calendar-check" aria-hidden="true"></i> Confirm booking</button>
+      <button class="btn btn-primary btn-lg w-100" type="submit"><i class="bi bi-calendar-check" aria-hidden="true"></i> Confirm the booking</button>
       {% else %}
       <div class="empty-state">
         <span class="empty-art" aria-hidden="true"><i class="bi bi-calendar-x"></i></span>
-        <p class="empty-title">No table is free then</p>
-        <p class="empty-text">Try another time, or any section.</p>
+        <p class="empty-title">Nothing free at that time</p>
+        <p class="empty-text">Try a different time, fewer guests, or any section.</p>
       </div>
       {% endif %}
     </form>

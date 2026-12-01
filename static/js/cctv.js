@@ -24,10 +24,10 @@
     READY: "free", OCCUPIED: "seated", VACANT_NEEDS_CLEARING: "dirty", CLEANING_REQUIRED: "dirty",
     CLEANING_IN_PROGRESS: "dirty", RESERVED: "off", BLOCKED: "off", INACTIVE: "off",
   };
-  const COLORS = { free: "#16a34a", seated: "#2563eb", dirty: "#ea580c", off: "#78716c" };
+  const COLORS = { free: "#c4f22a", seated: "#7c9cff", dirty: "#ffab3d", off: "#9a9ea6" };  // bright enough to read on any video
   const WORDS = {
-    READY: "Free", OCCUPIED: "Seated", VACANT_NEEDS_CLEARING: "Needs cleaning", CLEANING_REQUIRED: "Needs cleaning",
-    CLEANING_IN_PROGRESS: "Cleaning…", RESERVED: "Reserved", BLOCKED: "Blocked", INACTIVE: "Inactive",
+    READY: "Free", OCCUPIED: "Guests seated", VACANT_NEEDS_CLEARING: "Needs cleaning", CLEANING_REQUIRED: "Needs cleaning",
+    CLEANING_IN_PROGRESS: "Being cleaned", RESERVED: "Reserved", BLOCKED: "Blocked", INACTIVE: "Inactive",
   };
   let paused = false;
   let lastFrameAt = null;

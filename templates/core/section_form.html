@@ -1,20 +1,20 @@
-{% extends "base.html" %}
-{% block content %}
-{% include "partials/settings_nav.html" %}
-<div class="row"><div class="col-lg-7 col-xl-5">
-  <div class="card">
-    <div class="card-header">{% if section %}Edit section{% else %}New section{% endif %}</div>
+{% extends "base_settings.html" %}
+{% load ui %}
+{% block settings_heading %}{% if section %}Edit section{% else %}New section{% endif %}{% endblock %}
+{% block settings_subtitle %}Sections group tables on the floor plan.{% endblock %}
+{% block settings_content %}
+  <div class="card card-narrow">
+    <div class="card-header"><span class="card-title-wrap">{% if section %}Edit section{% else %}New section{% endif %} {% help "settings_sections" %}</span></div>
     <div class="card-body">
       <form method="post" novalidate>
         {% csrf_token %}
         {% include "partials/form_errors.html" %}
         {% for field in form %}{% include "partials/form_field.html" %}{% endfor %}
         <div class="form-actions">
-          <button class="btn btn-primary" type="submit">Save section</button>
+          <button class="btn btn-primary" type="submit"><i class="bi bi-check2" aria-hidden="true"></i> Save section</button>
           <a class="btn btn-outline-secondary" href="{% url 'core:sections' %}">Cancel</a>
         </div>
       </form>
     </div>
   </div>
-</div></div>
 {% endblock %}

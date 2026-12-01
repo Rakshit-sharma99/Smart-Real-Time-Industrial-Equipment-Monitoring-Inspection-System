@@ -34,6 +34,7 @@
 
   /** Small toast in the bottom-right corner. tone: success | danger | info */
   RS.toast = function (title, message, tone) {
+    if (RS.notify) return RS.notify(title, message, tone);  // the floating notices in ui.js
     const stack = document.getElementById("toastStack");
     if (!stack || !window.bootstrap) return;
     const el = document.createElement("div");
@@ -81,7 +82,13 @@
     document.getElementById("confirmModalText").textContent = source.dataset.confirm;
     const ok = document.getElementById("confirmModalOk");
     ok.textContent = source.dataset.confirmButton || "Confirm";
-    ok.className = "btn " + (source.dataset.confirmTone === "primary" ? "btn-primary" : "btn-danger");
+    const primary = source.dataset.confirmTone === "primary";
+    ok.className = "btn " + (primary ? "btn-primary" : "btn-danger");
+    const icon = document.getElementById("confirmModalIcon");
+    if (icon) {
+      icon.className = "modal-icon" + (primary ? " tone-primary" : "");
+      icon.innerHTML = primary ? '<i class="bi bi-check2-circle"></i>' : '<i class="bi bi-exclamation-lg"></i>';
+    }
     const modal = bootstrap.Modal.getOrCreateInstance(modalEl);
     ok.onclick = function () {
       form.dataset.confirmed = "1";

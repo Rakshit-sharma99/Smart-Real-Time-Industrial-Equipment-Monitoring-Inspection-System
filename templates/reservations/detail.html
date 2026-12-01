@@ -3,10 +3,11 @@
 {% block content %}
 <div class="page-header">
   <div>
+    <span class="eyebrow">Booking</span>
     <div class="d-flex flex-wrap align-items-center gap-2"><h2>{{ reservation.reference }}</h2>{% include "partials/status_badge.html" with status=reservation.status label=reservation.get_status_display %}</div>
     <p class="subtitle">{{ reservation.customer_name }} · {{ reservation.party_size }} guests · <a href="{{ reservation.table.get_absolute_url }}">{{ reservation.table.label }}</a> · {{ reservation.start_at|when }}–{{ reservation.end_at|clock }}</p>
   </div>
-  <a class="btn btn-outline-secondary" href="{% url 'reservations:list' %}">All reservations</a>
+  <a class="btn btn-outline-secondary" href="{% url 'reservations:list' %}"><i class="bi bi-arrow-left" aria-hidden="true"></i> All bookings</a>
 </div>
 <div class="row g-3">
   <div class="col-lg-6">
