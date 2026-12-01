@@ -134,7 +134,9 @@ def console_state(camera, tables_by_id):
             "dishes": detection.get("dishes"), "confidence": detection.get("confidence"),
         })
 
-    active_tables = [t for t in tables_by_id.values() if getattr(t, "is_active", True)]
+    # Only the tables this camera watches (those with a zone on its picture), not the whole restaurant.
+    watched_ids = {zone.table_id for zone in camera.zones.all()}
+    active_tables = [t for pk, t in tables_by_id.items() if pk in watched_ids and getattr(t, "is_active", True)]
     total_capacity = sum(getattr(t, "capacity", 0) for t in active_tables)
     occupied_seats = sum(getattr(t, "capacity", 0) for t in active_tables if getattr(t, "status", None) == TableStatus.OCCUPIED)
     available_seats = sum(getattr(t, "capacity", 0) for t in active_tables if getattr(t, "status", None) == TableStatus.READY)

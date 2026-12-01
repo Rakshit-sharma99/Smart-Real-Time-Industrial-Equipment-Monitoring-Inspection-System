@@ -76,6 +76,14 @@ class Command(BaseCommand):
             raise CommandError("seed_demo only runs with DEBUG=True, or ALLOW_DEMO_SEED=true for a hosted demo.")
         if not settings.DEMO_PASSWORD:
             raise CommandError("DEMO_PASSWORD is empty. Set it in .env first.")
+        existing = list(Restaurant.objects.filter(slug__in=[config["slug"] for config in RESTAURANTS]))
+        if options["clear_history"] and not options["reset"] and len(existing) == len(RESTAURANTS):
+            # Only the history: cameras, zones, tables and staff stay exactly as they were set up in the app.
+            with transaction.atomic():
+                for self.restaurant in existing:
+                    self.clear_history()
+            self.stdout.write(self.style.SUCCESS("History cleared. Cameras, zones, tables and staff are unchanged."))
+            return
         with transaction.atomic():
             if options["reset"]:
                 self.reset()

@@ -6,7 +6,7 @@
   <div class="card card-narrow">
     <div class="card-header"><span class="card-title-wrap">{% if camera %}Edit camera{% else %}New camera{% endif %} {% help "settings_cameras" %}</span></div>
     <div class="card-body">
-      <form method="post" novalidate>
+      <form method="post" enctype="multipart/form-data" novalidate data-once>
         {% csrf_token %}
         {% include "partials/form_errors.html" %}
         {% for field in form %}{% include "partials/form_field.html" %}{% endfor %}

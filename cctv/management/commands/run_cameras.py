@@ -39,6 +39,7 @@ LOOP_SLEEP = 0.03
 # Recorded videos: how often a still picture is sent (the browser plays the video itself). A small
 # cloud server sets this high (CCTV_STILL_FRAME_SECONDS=30) to save CPU.
 STILL_FRAME_SECONDS = float(os.getenv("CCTV_STILL_FRAME_SECONDS", "1"))
+SYNC_SECONDS = 10  # how often the camera list is re-read (new, removed or changed cameras)
 
 
 class ApiClient:
@@ -80,6 +81,8 @@ class CameraRunner:
         self.series_zones = None
         self.published = {}
         self.next_frame_at = 0.0
+        self.source_key = (camera.source_type, camera.source)
+        self.throttled_at = 0.0
 
     def source(self):
         src = self.camera.source.strip()
@@ -331,6 +334,9 @@ class CameraRunner:
                 return
             if exc.code == 429:
                 self.next_sample_at = now + 1
+                if now - self.throttled_at > 30:  # say so, but not on every sample
+                    self.throttled_at = now
+                    self.log(f"[{self.camera.name}] the server is limiting updates (HTTP 429); slowing down.")
                 return
             body = exc.read().decode(errors="replace")[:200]
             raise CommandError(f"Server rejected the frame (HTTP {exc.code}): {body}")
@@ -388,35 +394,81 @@ class Command(BaseCommand):
         parser.add_argument("--url", default="http://127.0.0.1:8000", help="Web server base URL.")
         parser.add_argument("--once", action="store_true", help="Process one sample per camera and exit.")
 
+    def active_cameras(self):
+        cameras = Camera.objects.filter(is_active=True).select_related("restaurant")
+        if self.only_camera:
+            cameras = cameras.filter(pk=self.only_camera)
+        return {camera.pk: camera for camera in cameras}
+
+    def sync(self, runners, detector, client, log):
+        """Cameras added, removed, switched off or given a new source in Settings take effect without a restart."""
+        wanted = self.active_cameras()
+        for pk in list(runners):
+            runner = runners[pk]
+            camera = wanted.get(pk)
+            if camera is None or (camera.source_type, camera.source) != runner.source_key:
+                runner.close()
+                lock = self.locks.pop(pk, None)
+                if lock:
+                    lock.close()
+                del runners[pk]
+                log(f"[{runner.camera.name}] {'removed or switched off' if camera is None else 'new video source'}: "
+                    f"{'stopped' if camera is None else 'restarting'}.")
+        for pk, camera in wanted.items():
+            if pk in runners:
+                continue
+            try:
+                self.locks[pk] = claim_cameras([camera])[0]
+            except CommandError:
+                continue  # another run_cameras already runs this camera
+            runner = CameraRunner(camera, detector, client, log)
+            runner.source_key = (camera.source_type, camera.source)
+            runners[pk] = runner
+            log(f"[{camera.name}] ({camera.restaurant.name}) started.")
+
     def handle(self, *args, **options):
         if not settings.DETECTION_API_TOKEN:
             raise CommandError("DETECTION_API_TOKEN is empty in .env.")
-        cameras = Camera.objects.filter(is_active=True).select_related("restaurant")
-        if options["camera"]:
-            cameras = cameras.filter(pk=options["camera"])
-        if not cameras.exists():
+        self.only_camera = options["camera"]
+        if not self.active_cameras():
             raise CommandError("No active cameras. Add one under Settings > Cameras.")
-        self.locks = claim_cameras(cameras)
+        self.locks = {}
+        claimed = claim_cameras(self.active_cameras().values())  # fails loudly if another worker runs them
+        for lock in claimed:
+            lock.close()
         detector = available_detector()
         client = ApiClient(options["url"], settings.DETECTION_API_TOKEN)
         log = lambda text: (self.stdout.write(f"{time.strftime('%H:%M:%S')} {text}"), self.stdout.flush())  # noqa: E731
         log(f"Detector: {detector.name} (dishes {'supported' if detector.dishes_supported else 'NOT detectable'})")
-        runners = [CameraRunner(camera, detector, client, log) for camera in cameras]
+        runners = {}
+        self.sync(runners, detector, client, log)
+        next_sync = time.monotonic() + SYNC_SECONDS
         try:
             while True:
                 now = time.monotonic()
-                for runner in runners:
+                if now >= next_sync:
+                    next_sync = now + SYNC_SECONDS
+                    self.sync(runners, detector, client, log)
+                for runner in list(runners.values()):
                     try:
                         runner.tick(now)
                     except (urllib.error.URLError, ConnectionError, TimeoutError) as exc:
                         # The web server is down or restarting (e.g. runserver reloading): wait and carry on.
                         log(f"Server not reachable at {options['url']} ({getattr(exc, 'reason', exc)}). Retrying...")
                         time.sleep(5)
+                    except CommandError as exc:
+                        log(f"[{runner.camera.name}] {exc} Trying again in 30 s.")
+                        runner.next_sample_at = time.monotonic() + 30
+                    except Exception as exc:  # noqa: BLE001 - one broken camera must not stop the others
+                        log(f"[{runner.camera.name}] error: {exc!r}. Trying again in 30 s.")
+                        runner.close()
+                        runner.capture = None
+                        runner.next_sample_at = time.monotonic() + 30
                 if options["once"]:
                     break
                 time.sleep(LOOP_SLEEP)
         except KeyboardInterrupt:
             log("Stopping (Ctrl+C).")
         finally:
-            for runner in runners:
+            for runner in runners.values():
                 runner.close()

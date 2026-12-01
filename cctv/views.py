@@ -137,13 +137,14 @@ def camera_list(request):
 @manager_required
 def camera_edit(request, pk=None):
     camera = get_object_or_404(restaurant_cameras(request), pk=pk) if pk else None
-    form = CameraForm(request.POST or None, instance=camera, restaurant=request.restaurant)
+    form = CameraForm(request.POST or None, request.FILES or None, instance=camera, restaurant=request.restaurant)
     if request.method == "POST" and form.is_valid():
         camera = form.save(commit=False)
         camera.restaurant = request.restaurant
         camera.save()
-        messages.success(request, f"Camera '{camera.name}' saved. Restart 'python manage.py run_cameras' to pick up source changes.")
-        return redirect("cctv:camera_list")
+        messages.success(request, f"Camera '{camera.name}' saved. The camera program picks it up within 10 seconds; "
+                                  "draw its table zones next so it knows which table is which.")
+        return redirect("cctv:zones", pk=camera.pk)
     return render(request, "cctv/camera_form.html", {
         "form": form, "camera": camera, "settings_tab": "cameras",
         "page_title": f"Edit {camera.name}" if camera else "New camera",

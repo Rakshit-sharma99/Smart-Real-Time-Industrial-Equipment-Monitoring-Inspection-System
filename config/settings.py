@@ -255,7 +255,7 @@ REST_FRAMEWORK = {
     ],
     "DEFAULT_THROTTLE_RATES": {
         "detections": "120/min",
-        "camera_frames": "600/min",
+        "camera_frames": "3000/min",  # each recorded-video camera sends ~240/min; room for about 12
         "previews": "900/min",
         "reservations": "30/min",
     },

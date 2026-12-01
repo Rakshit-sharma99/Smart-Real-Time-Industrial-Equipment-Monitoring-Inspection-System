@@ -514,8 +514,8 @@ class ConsoleAndZoneTests(CameraCase):
             "name": "Terrace", "source_type": "DEVICE", "source": "0", "is_active": "on",
             "detection_interval_seconds": 2, "min_confidence": "0.5", "frames_to_confirm": 3,
         })
-        self.assertRedirects(response, reverse("cctv:camera_list"))
         camera = Camera.objects.get(name="Terrace")
+        self.assertRedirects(response, reverse("cctv:zones", args=[camera.pk]))  # next step: draw its zones
         response = self.client.post(reverse("cctv:camera_create"), {
             "name": "Bad", "source_type": "RTSP", "source": "no-scheme", "detection_interval_seconds": 2,
             "min_confidence": "0.5", "frames_to_confirm": 3,
@@ -525,6 +525,53 @@ class ConsoleAndZoneTests(CameraCase):
         self.assertFalse(Camera.objects.filter(pk=camera.pk).exists())
         self.client.force_login(self.waiter)
         self.assertEqual(self.client.get(reverse("cctv:camera_list")).status_code, 403)
+
+    def test_camera_from_an_uploaded_video(self):
+        import shutil
+        import tempfile
+
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        from django.test import override_settings
+
+        media = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, media, ignore_errors=True)
+        self.client.force_login(self.manager)
+        form = {"name": "Patio", "source_type": "RTSP", "source": "", "is_active": "on",
+                "detection_interval_seconds": 2, "min_confidence": "0.5", "frames_to_confirm": 3}
+        with override_settings(MEDIA_ROOT=media):
+            # A video upload makes it a video-file camera, whatever type was picked.
+            response = self.client.post(reverse("cctv:camera_create"), {
+                **form, "video": SimpleUploadedFile("Patio Night.mp4", b"\x00\x00\x00\x18ftypmp42", content_type="video/mp4"),
+            })
+            camera = Camera.objects.get(name="Patio")
+            self.assertRedirects(response, reverse("cctv:zones", args=[camera.pk]))
+            self.assertEqual(camera.source_type, Camera.SourceType.FILE)
+            self.assertTrue(camera.file_path().is_file())
+            self.assertIn("patio-night", camera.file_path().name)
+            # Nothing given at all, a path that isn't there, or a file that isn't a video: clear errors.
+            self.assertContains(self.client.post(reverse("cctv:camera_create"), {**form, "name": "A"}), "or upload a video file")
+            self.assertContains(self.client.post(reverse("cctv:camera_create"), {
+                **form, "name": "B", "source_type": "FILE", "source": "C:/nowhere/video.mp4"}), "no video file at that path")
+            self.assertContains(self.client.post(reverse("cctv:camera_create"), {
+                **form, "name": "C", "video": SimpleUploadedFile("notes.txt", b"hello")}), "Upload an MP4")
+            # Editing other settings keeps the uploaded video.
+            self.client.post(reverse("cctv:camera_edit", args=[camera.pk]), {**form, "name": "Patio", "frames_to_confirm": 4})
+            camera.refresh_from_db()
+            self.assertEqual(camera.frames_to_confirm, 4)
+            self.assertEqual(camera.source_type, Camera.SourceType.FILE)
+
+    def test_seat_counts_cover_only_tables_with_a_zone(self):
+        from cctv import services
+        from tables import services as table_services
+
+        make_table(self.restaurant, 50).__class__.objects.filter(number=50).update(capacity=8)
+        tables = {t.pk: t for t in table_services.with_status(table_services.live_tables(self.restaurant))}
+        state = services.console_state(self.camera, tables)
+        self.assertEqual(state["total_tables_count"], 1)  # only the zoned table, not table 50
+        self.assertEqual(state["total_restaurant_capacity"], self.table.capacity)
+        self.camera.zones.all().delete()
+        state = services.console_state(self.camera, tables)
+        self.assertEqual((state["total_tables_count"], state["total_restaurant_capacity"]), (0, 0))
 
     def test_auto_calibrate_keeps_numbers_merges_duplicates_and_covers_chairs(self):
         second = make_table(self.restaurant, 99)
