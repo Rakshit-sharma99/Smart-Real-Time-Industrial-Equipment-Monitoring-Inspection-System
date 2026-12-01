@@ -1,23 +1,47 @@
 {% load ui %}{# Reservation table. Rendered inside a live fragment. #}
+{# Used twice: included by reservations/list.html, and returned alone by the list_fragment view, which live.js fetches again when a booking changes. #}
+{# load ui gives the "when" and "clock" time filters. These comments are removed on the server. #}
+{# Show the table only if some bookings match the filters. #}
 {% if reservations %}
+{# table-responsive: the table scrolls sideways on phones. #}
 <div class="table-wrap"><div class="table-responsive">
+  {# The table; table-hover highlights the row under the mouse. #}
   <table class="table table-hover align-middle">
+    {# Column headings (scope="col" for screen readers). #}
     <thead><tr><th scope="col">Booking</th><th scope="col">When</th><th scope="col">Customer</th><th scope="col">Guests</th><th scope="col">Table</th><th scope="col">Status</th></tr></thead>
+    {# One row per booking. #}
     <tbody>
+      {# Loop over the bookings of this page. #}
       {% for r in reservations %}
+      {# One row. #}
       <tr>
+        {# Booking code (RS-0042) linking to its detail page, plus a small "walk-in" badge for walk-ins. #}
         <td><a class="fw-semibold" href="{% url 'reservations:detail' r.pk %}">{{ r.reference }}</a>{% if r.source == "WALK_IN" %} <span class="badge text-bg-light border fw-normal">walk-in</span>{% endif %}</td>
+        {# Time slot, e.g. "Sat 8:00 PM–9:30 PM": "when" gives day and time, "clock" only the time. #}
         <td class="text-nowrap">{{ r.start_at|when }}–{{ r.end_at|clock }}</td>
+        {# Customer name with the phone number underneath. #}
         <td>{{ r.customer_name }}<div class="small text-body-secondary">{{ r.phone }}</div></td>
+        {# Number of guests. #}
         <td>{{ r.party_size }}</td>
+        {# The table, linking to that table's page. #}
         <td><a href="{{ r.table.get_absolute_url }}">{{ r.table.label }}</a></td>
+        {# Coloured status badge (Confirmed, Seated...), plus a red "late" note when the booking time has passed and the guests have not arrived (is_late property). #}
         <td>{% include "partials/status_badge.html" with status=r.status label=r.get_status_display %}{% if r.is_late %} <span class="small text-danger">late</span>{% endif %}</td>
+      {# Closes the row. #}
       </tr>
+      {# End of the loop. #}
       {% endfor %}
+    {# Closes the body. #}
     </tbody>
+  {# Closes the table. #}
   </table>
+{# Closes the two wrappers. #}
 </div></div>
+{# Page numbers. #}
 {% include "partials/pagination.html" %}
+{# Nothing matches the filters. #}
 {% else %}
+  {# Friendly empty box with a calendar icon. #}
   {% include "partials/empty_state.html" with icon="bi-calendar-event" title="No reservations match" %}
+{# End of the if/else. #}
 {% endif %}

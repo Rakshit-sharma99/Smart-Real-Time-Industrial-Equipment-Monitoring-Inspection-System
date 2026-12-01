@@ -1,20 +1,41 @@
 {% extends "base_settings.html" %}
+{# One template for both "Add a staff member" (staff_create) and "Edit" (staff_edit). Managers only (@manager_required in the views). #}
+{# The view sends "member" only when editing, so {% if member %} tells the two cases apart. #}
+{# load ui: our custom tags, e.g. the help button. #}
 {% load ui %}
+{# Heading: "Edit Ravi Kumar" (full name, or username if no name) when editing, otherwise "Add a staff member". #}
 {% block settings_heading %}{% if member %}Edit {{ member.get_full_name|default:member.username }}{% else %}Add a staff member{% endif %}{% endblock %}
+{# Grey line under the heading. #}
 {% block settings_subtitle %}Their role decides what they see; waiters can be given their own tables.{% endblock %}
+{# Main content of the page. #}
 {% block settings_content %}
+  {# A narrow card that holds the form. #}
   <div class="card card-narrow">
+    {# Card title: same add/edit choice as the heading, plus the "?" help button. #}
     <div class="card-header"><span class="card-title-wrap">{% if member %}Edit {{ member.username }}{% else %}Add a staff member{% endif %} {% help "settings_staff" %}</span></div>
+    {# Card body. #}
     <div class="card-body">
+      {# POST form (sent back to the same URL). novalidate: Django shows the error messages. #}
       <form method="post" novalidate>
+        {# Anti-CSRF token. #}
         {% csrf_token %}
+        {# Whole-form errors in a red box. #}
         {% include "partials/form_errors.html" %}
+        {# Draws every field of the form the view passed in: StaffCreateForm (username, 2 passwords, name, email, role, phone) or StaffUpdateForm (name, email, active, role, phone). #}
         {% for field in form %}{% include "partials/form_field.html" %}{% endfor %}
+        {# Button row. #}
         <div class="form-actions">
+          {# Submits the form; on success the view shows a message and redirects to the staff list (Post/Redirect/Get). #}
           <button class="btn btn-primary" type="submit"><i class="bi bi-check2" aria-hidden="true"></i> Save</button>
+          {# Cancel is only a link back to the staff list; nothing is saved. #}
           <a class="btn btn-outline-secondary" href="{% url 'accounts:staff_list' %}">Cancel</a>
+        {# Closes the button row. #}
         </div>
+      {# Closes the form. #}
       </form>
+    {# Closes the card body. #}
     </div>
+  {# Closes the card. #}
   </div>
+{# Ends the content block. #}
 {% endblock %}

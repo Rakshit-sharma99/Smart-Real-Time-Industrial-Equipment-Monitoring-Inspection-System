@@ -1,132 +1,254 @@
 {% extends "base.html" %}
+{# The Reports page (reports.views.reports_home). Managers only. Every number comes from analytics.operations_report(). #}
+{# The view sends: form (the dates), report (all the figures), week, peak_labels, peak_values, busy_rows, tables, stale_tables and query. These comments are removed on the server. #}
+{# load static: for static files; load ui: our filters and tags (help, timer_text, minutes_label). #}
 {% load static ui %}
+{# Page content. #}
 {% block content %}
+{# Title row. #}
 <div class="page-header">
+  {# Title block. #}
   <div>
+    {# Small label above the title. #}
     <span class="eyebrow">Reports</span>
+    {# "How The Copper Fork ran" with the help button. #}
     <h2>How {{ request.restaurant.name }} ran <span class="align-middle">{% help "reports" %}</span></h2>
+    {# The period, e.g. "26 Nov 2026 – 02 Dec 2026 · 7 days" (pluralize adds the "s"). #}
     <p class="subtitle">{{ report.start_date|date:"d M Y" }} – {{ report.end_date|date:"d M Y" }} · {{ report.days }} day{{ report.days|pluralize }}, built only from what cameras and staff recorded.</p>
+  {# Closes the title block. #}
   </div>
+  {# PDF download. "query" is the current URL's start/end, so the PDF has the same dates as the page. #}
   <a class="btn btn-primary" href="{% url 'reports:operations_pdf' %}?{{ query }}"><i class="bi bi-file-earmark-arrow-down" aria-hidden="true"></i> Download as PDF</a>
+{# Closes the title row. #}
 </div>
 
+{# Date filter (PeriodForm). GET: the dates go into the URL, so the report can be bookmarked or shared. #}
 <form class="filter-bar" method="get">
+  {# "From" date picker. #}
   <div><label class="form-label" for="{{ form.start.id_for_label }}">From</label>{{ form.start }}</div>
+  {# "To" date picker. #}
   <div><label class="form-label" for="{{ form.end.id_for_label }}">To</label>{{ form.end }}</div>
+  {# Reloads the page with the chosen dates. #}
   <div class="filter-actions"><button class="btn btn-primary" type="submit"><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Show report</button></div>
+  {# Date errors from PeriodForm.clean(): end before start, or more than 31 days. #}
   {% for error in form.end.errors %}<div class="w-100 invalid-feedback d-block">{{ error }}</div>{% endfor %}
+{# Closes the filter. #}
 </form>
 
+{# Yellow warning, only if some tables look stuck as occupied, or some sittings were capped. #}
 {% if stale_tables or report.capped_sittings %}
+{# The warning box (role="alert" so screen readers announce it). #}
 <div class="alert alert-warning d-flex gap-3" role="alert">
+  {# Warning icon. #}
   <i class="bi bi-exclamation-triangle-fill fs-5" aria-hidden="true"></i>
+  {# Warning text. #}
   <div>
+    {# Tables that have looked occupied longer than the stale limit (someone probably forgot to free them), each linked, with how long, separated by commas. #}
     {% if stale_tables %}<strong>Please check these tables:</strong>
+    {# One link per stale table; forloop.last avoids a comma after the last one. #}
     {% for t in stale_tables %}<a class="alert-link" href="{{ t.get_absolute_url }}">{{ t.label }}</a> ({{ t.timer|timer_text|lower }}){% if not forloop.last %}, {% endif %}{% endfor %}.{% endif %}
+    {# Sittings longer than the stale limit (e.g. 4 h) are counted only up to that limit (analytics.cap_unverified); this sentence says how many. #}
     {% if report.capped_sittings %}<div class="small">{{ report.capped_sittings }} sitting{{ report.capped_sittings|pluralize }} lasted longer than {{ request.restaurant.stale_after_minutes|minutes_label }} without anyone confirming {{ report.capped_sittings|pluralize:"it,them" }}; table use counts {{ report.capped_sittings|pluralize:"it,each" }} only up to that limit.</div>{% endif %}
+  {# Closes the text. #}
   </div>
+{# Closes the warning box. #}
 </div>
+{# End of the warning check. #}
 {% endif %}
 
+{# Legend that explains the two tags used on every number. #}
 <div class="d-flex align-items-center gap-2 mb-3 small text-body-secondary">
+  {# Measured = counted or timed directly from records. #}
   <span class="measure-tag measured">Measured</span> counted or timed from recorded events
+  {# Estimate = calculated with a stated assumption. #}
   <span class="measure-tag estimate ms-2">Estimate</span> calculated, with its assumption stated
+  {# Help button about measured vs estimate. #}
   {% help "measured" %}
+{# Closes the legend. #}
 </div>
 
+{# Grid of number cards, one per Figure in report.figures. #}
 <div class="figure-grid">
+  {# Loop over the figures. #}
   {% for f in report.figures %}
+  {# One card. #}
   <div class="figure-card">
+    {# Tag "measured" or "estimate"; the kind is also the CSS class, which sets the colour. #}
     <span class="measure-tag {{ f.kind }}">{{ f.kind }}</span>
+    {# The figure's name, e.g. "No-shows". #}
     <div class="figure-label">{{ f.label }}</div>
+    {# The value with its unit ("2.1 min"), or a dash when there is no data (None). #}
     <div class="figure-value">{% if f.value is None %}—{% else %}{{ f.value }} <small>{{ f.unit }}</small>{% endif %}</div>
+    {# How it is calculated, if a note is given. #}
     {% if f.note %}<div class="figure-note">{{ f.note }}</div>{% endif %}
+  {# Closes the card. #}
   </div>
+  {# End of the loop. #}
   {% endfor %}
+{# Closes the grid. #}
 </div>
 
+{# Two-column layout for the bigger cards. #}
 <div class="row g-4">
+  {# Left column (7 of 12 on extra-large screens). #}
   <div class="col-xl-7">
+    {# Peak occupancy card (an estimate). #}
     <div class="card"><div class="card-header"><span class="card-title-wrap">Peak occupancy {% help "peak" %}</span><span class="measure-tag estimate">estimate</span></div>
+      {# The chart is drawn into this canvas by Chart.js (script at the bottom). role and aria-label describe it for screen readers. #}
       <div class="card-body"><div class="chart-box"><canvas id="peakChart" role="img" aria-label="Average occupied tables per hour"></canvas></div>
+      {# Explanation under the chart, with the restaurant's opening hours (time filter, 24-hour format). #}
       <p class="small text-body-secondary mb-0 mt-3">Average tables in use each hour: opening hours ({{ request.restaurant.opens_at|time:"H:i" }}–{{ request.restaurant.closes_at|time:"H:i" }}) plus any other hour the camera or staff recorded guests.</p></div>
+    {# Closes the card. #}
     </div>
+    {# "When it gets busy" card: the weekday by hour heat-map, with a small legend (b1 to b4 are the four shades). #}
     <div class="card"><div class="card-header"><span class="card-title-wrap">When it gets busy {% help "busy" %}</span>
+      {# Legend: Quiet, four shades, Busy. #}
       <span class="busy-legend">Quiet <span class="b1"></span><span class="b2"></span><span class="b3"></span><span class="b4"></span> Busy</span></div>
+      {# Only draw the grid if there is data. #}
       {% if report.busy_grid %}
+      {# The heat-map table. #}
       <div class="table-wrap"><div class="table-responsive"><table class="table table-sm align-middle busy-grid mb-0">
+        {# Header: "Day" then one column per hour, written with 2 digits (stringformat:"02d" turns 9 into 09). #}
         <thead><tr><th scope="col">Day</th>{% for h in report.busy_hours %}<th scope="col">{{ h|stringformat:"02d" }}</th>{% endfor %}</tr></thead>
+        {# One row per weekday from busy_rows (made in the view), starting with the day name. #}
         <tbody>{% for weekday, by_hour in busy_rows %}<tr><th scope="row">{{ weekday }}</th>
+          {# One cell per hour: CSS class busy-0 to busy-4 gives the shade; the title shows a tooltip; empty cells show nothing. #}
           {% for value, level in by_hour %}<td class="busy-{{ level }}" title="{{ value }} tables busy on average">{% if value %}{{ value }}{% endif %}</td>{% endfor %}
+        {# Closes the row, the loop and the table. #}
         </tr>{% endfor %}</tbody></table></div></div>
+      {# Explanation under the grid. #}
       <p class="small text-body-secondary px-4 py-3 mb-0">Average busy tables in each hour of each weekday. Use it with the staffing plan to schedule waiters.</p>
+      {# No data yet: a small empty box instead of the grid. #}
       {% else %}<div class="empty-state"><span class="empty-art" aria-hidden="true"><i class="bi bi-hourglass"></i></span><p class="empty-title">Not enough data yet</p><p class="empty-text">This fills in as the cameras record guests sitting down.</p></div>{% endif %}
+    {# Closes the card. #}
     </div>
+    {# "Day by day" card, with the week totals (from weekly_totals) in the header. #}
     <div class="card"><div class="card-header"><span class="card-title-wrap">Day by day</span><span class="small text-body-secondary">Week total: {{ week.seated }} parties · {{ week.guests }} guests · {{ week.tasks }} tasks</span></div>
+      {# The daily table. #}
       <div class="table-wrap"><div class="table-responsive"><table class="table table-sm align-middle">
+        {# Column headings; class "num" right-aligns numbers. #}
         <thead><tr><th scope="col">Date</th><th scope="col" class="num">Tables seated</th><th scope="col" class="num">Bookings</th><th scope="col" class="num">Guests</th><th scope="col" class="num">Tasks</th><th scope="col" class="num">Avg. cleaning (min)</th><th scope="col" class="num">Table checks</th><th scope="col" class="num">Cancelled</th></tr></thead>
+        {# One row per day of the period (report.daily); a missing average cleaning time shows a dash (default_if_none). #}
         <tbody>{% for d in report.daily %}<tr><td class="text-nowrap fw-semibold">{{ d.date|date:"D d M" }}</td><td class="num">{{ d.sittings }}</td><td class="num">{{ d.seated }}</td><td class="num">{{ d.guests }}</td><td class="num">{{ d.tasks }}</td><td class="num">{{ d.avg_cleaning|default_if_none:"—" }}</td><td class="num">{{ d.inspections }}</td><td class="num">{{ d.cancelled }}</td></tr>{% endfor %}</tbody>
+      {# Closes the table and wrappers. #}
       </table></div></div>
+    {# Closes the card. #}
     </div>
+  {# Closes the left column. #}
   </div>
+  {# Right column (5 of 12). #}
   <div class="col-xl-5">
+    {# Staffing plan card (an estimate). #}
     <div class="card"><div class="card-header"><span class="card-title-wrap">Staffing plan {% help "staffing" %}</span><span class="measure-tag estimate">estimate</span></div>
+      {# Only if there is a plan. #}
       {% if report.staffing %}
+      {# The plan table. #}
       <div class="table-wrap"><div class="table-responsive"><table class="table table-sm align-middle">
+        {# Header: "Day" then the shift names (Lunch, Dinner) taken from the first row. #}
         <thead><tr><th scope="col">Day</th>{% for s in report.staffing.0.shifts %}<th scope="col">{{ s.name }}</th>{% endfor %}</tr></thead>
+        {# One row per weekday, starting with its name. #}
         <tbody>{% for row in report.staffing %}<tr><th scope="row">{{ row.weekday }}</th>
+          {# Per shift: waiters needed in bold, then the busiest hour and how many tables were busy, or "quiet". #}
           {% for s in row.shifts %}<td><strong>{{ s.waiters }} waiter{{ s.waiters|pluralize }}</strong>
+            {# The small grey line under the number. #}
             <div class="small text-body-secondary">{% if s.peak_tables %}busiest {{ s.peak_hour|stringformat:"02d" }}:00 · {{ s.peak_tables }} tables{% else %}quiet{% endif %}</div></td>{% endfor %}
+        {# Closes the row, the loop and the table. #}
         </tr>{% endfor %}</tbody></table></div></div>
+      {# Explains the rule: one waiter per N busy tables (tables_per_waiter from Restaurant settings). #}
       <p class="small text-body-secondary px-4 py-3 mb-0">One waiter for every {{ request.restaurant.tables_per_waiter }} busy table{{ request.restaurant.tables_per_waiter|pluralize }} at the busiest hour of each shift (change it in Settings).</p>
+      {# No plan yet: an empty box. #}
       {% else %}<div class="empty-state"><span class="empty-art" aria-hidden="true"><i class="bi bi-people"></i></span><p class="empty-title">Not enough data yet</p><p class="empty-text">The plan appears once guests have been recorded in this period.</p></div>{% endif %}
+    {# Closes the card. #}
     </div>
+    {# Waiter task statistics card. #}
     <div class="card"><div class="card-header"><span class="card-title-wrap">Waiter tasks {% help "waiter_stats" %}</span></div>
+      {# Only if some tasks were completed. #}
       {% if report.waiters %}
+      {# The table. #}
       <div class="table-wrap"><div class="table-responsive"><table class="table table-sm align-middle">
+        {# Column headings. #}
         <thead><tr><th scope="col">Waiter</th><th scope="col" class="num">Given</th><th scope="col" class="num">Done</th><th scope="col" class="num">Avg. min</th><th scope="col" class="num">Late</th></tr></thead>
+        {# One row per waiter: tasks assigned, completed, average minutes and late. #}
         <tbody>{% for w in report.waiters %}<tr><td class="fw-semibold">{{ w.name }}</td><td class="num">{{ w.assigned }}</td><td class="num">{{ w.completed }}</td><td class="num">{{ w.avg_minutes|default_if_none:"—" }}</td><td class="num">{{ w.late }}</td></tr>{% endfor %}</tbody>
+      {# Closes the table. #}
       </table></div></div>
+      {# No finished tasks: an empty box. #}
       {% else %}<div class="empty-state"><span class="empty-art" aria-hidden="true"><i class="bi bi-list-check"></i></span><p class="empty-title">No finished tasks yet</p><p class="empty-text">Tasks appear here once waiters complete them.</p></div>{% endif %}
+    {# Closes the card. #}
     </div>
+    {# "One table's history" card: pick a table and download its PDF. #}
     <div class="card"><div class="card-header"><span class="card-title-wrap">One table's history {% help "table_pdf" %}</span></div>
+      {# Small form; the script at the bottom opens the chosen PDF address. The label is visually hidden but read by screen readers. #}
       <div class="card-body"><form class="d-flex gap-2" id="tableHistoryForm"><label class="visually-hidden" for="tableHistoryPick">Table</label>
+        {# Dropdown: each option's value is that table's PDF address, e.g. /reports/table/4.pdf. #}
         <select class="form-select" id="tableHistoryPick">{% for t in tables %}<option value="{% url 'reports:table_pdf' t.pk %}">{{ t.label }} · {{ t.section.name }}</option>{% endfor %}</select>
+        {# Download button. #}
         <button class="btn btn-outline-secondary" type="submit"><i class="bi bi-download" aria-hidden="true"></i> PDF</button></form>
+      {# What the PDF contains. #}
       <p class="small text-body-secondary mb-0 mt-3">Checks, state changes, tasks and bookings of one table over the last 30 days.</p></div>
+    {# Closes the card. #}
     </div>
+  {# Closes the right column. #}
   </div>
+{# Closes the row. #}
 </div>
+{# json_script safely puts the chart labels and values into the page as JSON (in script tags with ids peak-labels and peak-values), escaped so no code can be injected. #}
 {{ peak_labels|json_script:"peak-labels" }}{{ peak_values|json_script:"peak-values" }}
+{# Ends the content block. #}
 {% endblock %}
+{# Page-specific JavaScript, placed by the layout at the end of the body. #}
 {% block scripts %}
+{# Loads Chart.js from a CDN. integrity is a hash of the exact file: the browser refuses it if it was changed. #}
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" integrity="sha384-vsrfeLOOY6KuIYKDlmVH5UiBmgIdB1oEf7p01YgWHuqmOHfZr374+odEv96n9tNC" crossorigin="anonymous"></script>
 <script>
+  {# Wrapper function so the variables stay private. #}
   (function () {
+    {# The canvas to draw on. #}
     const canvas = document.getElementById("peakChart");
+    {# Its 2D drawing context (used for the gradient). #}
     const ctx = canvas.getContext("2d");
+    {# Small helper that reads a CSS colour variable (e.g. --brand) from the current light or dark theme. #}
     const css = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    {# Use the app's font in the chart. #}
     Chart.defaults.font.family = "'Inter Tight', system-ui, sans-serif";
+    {# Holds the chart so it can be replaced when the theme changes. #}
     let chart = null;
+    {# Draws (or redraws) the chart. #}
     function draw() {  // colours come from the light or dark theme
+      {# Top-to-bottom colour gradient for the bars. #}
       const fill = ctx.createLinearGradient(0, 0, 0, 280);
+      {# Gradient start colour. #}
       fill.addColorStop(0, css("--chart-1"));
+      {# Gradient end colour. #}
       fill.addColorStop(1, css("--chart-2"));
+      {# Remove the old chart before drawing a new one. #}
       if (chart) chart.destroy();
+      {# Create a bar chart. #}
       chart = new Chart(canvas, {
         type: "bar",
+        {# Labels and values are read back from the JSON script tags created by json_script above. #}
         data: { labels: JSON.parse(document.getElementById("peak-labels").textContent),
+                {# One data series: rounded bars with the gradient. #}
                 datasets: [{ label: "Tables in use (average)", data: JSON.parse(document.getElementById("peak-values").textContent),
                              backgroundColor: fill, hoverBackgroundColor: css("--brand"), borderRadius: 999, borderSkipped: false, maxBarThickness: 26 }] },
+        {# Chart options: resize with the box, a short animation, no legend, a dark tooltip. #}
         options: { responsive: true, maintainAspectRatio: false, animation: { duration: 1100, easing: "easeOutQuart" },
                    plugins: { legend: { display: false }, tooltip: { backgroundColor: "rgba(14, 15, 17, 0.92)", titleColor: "#c4f22a", padding: 12, cornerRadius: 14, displayColors: false } },
+                   {# Axes: at most 12 hour labels, the y-axis starts at 0, colours from the theme. #}
                    scales: { x: { ticks: { maxTicksLimit: 12, color: css("--chart-text") }, grid: { display: false }, border: { display: false } },
                              y: { beginAtZero: true, ticks: { color: css("--chart-text") }, grid: { color: css("--chart-grid") }, border: { display: false } } } }
+      {# Closes the Chart settings. #}
       });
+    {# End of draw(). #}
     }
+    {# Draw once when the page loads. #}
     draw();
+    {# Redraw when the user switches light/dark ("rs:theme" is sent by our theme code), so the colours match. #}
     document.addEventListener("rs:theme", draw);
+    {# When the table PDF form is submitted, stop the normal submit and go to the address in the chosen option instead. #}
     document.getElementById("tableHistoryForm").addEventListener("submit", function (e) { e.preventDefault(); window.location.href = document.getElementById("tableHistoryPick").value; });
+  {# Runs the wrapper immediately. #}
   })();
 </script>
+{# Ends the scripts block. #}
 {% endblock %}

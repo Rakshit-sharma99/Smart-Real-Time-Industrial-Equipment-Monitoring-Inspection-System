@@ -1,23 +1,47 @@
 {% load ui %}<div data-unread="{{ unread_notifications|default:0 }}">
+  {# The bell dropdown (notifications.views.menu_fragment). The "_" in the name means it is a fragment, not a full page: static/js/live.js fetches it and puts it inside the bell menu whenever a notification arrives. #}
+  {# The outer div's data-unread holds the unread count; live.js reads it to update the red number on the bell. load ui gives the "when" filter. #}
+  {# These comments are removed on the server and never reach the browser. #}
+  {# Header row of the dropdown. #}
   <div class="menu-head">
+    {# Dropdown title. #}
     <span>Notifications</span>
+    {# Only show "Mark all read" when something is unread. #}
     {% if unread_notifications %}
+    {# POST form (it changes data) to notifications:mark_all_read, with a CSRF token. #}
     <form method="post" action="{% url 'notifications:mark_all_read' %}">{% csrf_token %}
+      {# After marking, come back to the page the user is on now (the view only accepts addresses starting with "/"). #}
       <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      {# The button, styled to look like a small link. #}
       <button class="btn btn-sm btn-link p-0" type="submit">Mark all read</button>
+    {# Closes the form. #}
     </form>
+    {# End of the unread check. #}
     {% endif %}
+  {# Closes the header row. #}
   </div>
+  {# One entry per notification; the view sends only the newest 8 (inbox[:8], a SQL LIMIT). #}
   {% for n in notifications %}
+    {# Opening a notification is a POST (it marks it read), so each one is a tiny form. The view then redirects to the notification's link. #}
     <form method="post" action="{% url 'notifications:open' n.pk %}">{% csrf_token %}
+      {# The whole entry is the button. Unread ones get the extra "unread" class so they are highlighted. #}
       <button class="notification-item{% if not n.is_read %} unread{% endif %}" type="submit">
+        {# The title, e.g. "New booking RS-0042: 4 guests, Sat 8:00 PM". #}
         <div class="n-title">{{ n.title }}</div>
+        {# Optional extra line, only if there is a message. #}
         {% if n.message %}<div class="small">{{ n.message }}</div>{% endif %}
+        {# Friendly time, e.g. "5 min ago" (our when filter). #}
         <div class="n-meta">{{ n.created_at|when }}</div>
+      {# Closes the button. #}
       </button>
+    {# Closes the form. #}
     </form>
+  {# {% empty %} runs when the list has no items. #}
   {% empty %}
+    {# Friendly text when there are no notifications. #}
     <p class="small text-body-secondary px-3 py-3 mb-0">Nothing yet. Updates about tables, tasks and bookings appear here.</p>
+  {# End of the loop. #}
   {% endfor %}
+  {# Link to the full inbox page (notifications:list). #}
   <a class="dropdown-item text-center small py-2" href="{% url 'notifications:list' %}">See all notifications</a>
 </div>

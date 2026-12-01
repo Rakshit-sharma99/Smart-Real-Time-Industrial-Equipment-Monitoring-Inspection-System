@@ -1,17 +1,34 @@
 {% extends "base.html" %}
+{# "All bookings" page (reservations.views.reservation_list). Managers and receptionists only. #}
+{# Uses the main layout. load ui gives the help button. These comments are removed on the server. #}
 {% load ui %}
+{# Page content. #}
 {% block content %}
+{# Title row. #}
 <div class="page-header">
+  {# Small label, title with help button, and how many bookings match, e.g. "12 bookings match your filters" (pluralize picks the right ending). #}
   <div><span class="eyebrow">Bookings</span><h2>All bookings <span class="align-middle">{% help "all_bookings" %}</span></h2><p class="subtitle">{{ page_obj.paginator.count }} booking{{ page_obj.paginator.count|pluralize }} match{{ page_obj.paginator.count|pluralize:"es," }} your filters.</p></div>
+  {# Button to the Desk page, jumping straight to its booking form (#book). #}
   <a class="btn btn-primary" href="{% url 'reservations:desk' %}#book"><i class="bi bi-calendar-plus" aria-hidden="true"></i> New booking</a>
+{# Closes the title row. #}
 </div>
+{# Filter bar. GET, because it only reads: the filters end up in the URL, so the page can be bookmarked or refreshed. #}
 <form class="filter-bar" method="get">
+  {# Search box (name, phone or booking code). #}
   <div><label class="form-label" for="{{ filter_form.q.id_for_label }}">Search</label>{{ filter_form.q }}</div>
+  {# Date picker. #}
   <div><label class="form-label" for="{{ filter_form.date.id_for_label }}">Date</label>{{ filter_form.date }}</div>
+  {# Status dropdown. #}
   <div><label class="form-label" for="{{ filter_form.status.id_for_label }}">Status</label>{{ filter_form.status }}</div>
+  {# Apply button, and a "Clear filters" link that only shows when some filter is in the URL (request.GET is not empty). #}
   <div class="filter-actions"><button class="btn btn-primary" type="submit"><i class="bi bi-funnel" aria-hidden="true"></i> Show bookings</button>{% if request.GET %}<a class="btn btn-outline-secondary" href="{% url 'reservations:list' %}">Clear filters</a>{% endif %}</div>
+{# Closes the filter bar. #}
 </form>
+{# Live area: data-live-fragment is the address live.js reloads (with the same filters), data-live-topics="reservations" means it reloads when a reservation event arrives. #}
 <div data-live-fragment="{% url 'reservations:list_fragment' %}?{{ request.GET.urlencode }}" data-live-topics="reservations">
+  {# The table itself, shared with the fragment view. #}
   {% include "reservations/_table.html" %}
+{# Closes the live area. #}
 </div>
+{# Ends the content block. #}
 {% endblock %}
