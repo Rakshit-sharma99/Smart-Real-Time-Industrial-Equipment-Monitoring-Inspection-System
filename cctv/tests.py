@@ -266,21 +266,21 @@ class WorkerApiTests(CameraCase):
         self.assertEqual(self.status(), TableStatus.OCCUPIED)
         inspection = TableInspection.objects.get()
         self.assertEqual((inspection.source, inspection.device_id, inspection.dishes_checked), ("CAMERA", "Hall cam", False))
-        # People gone, dishes unknown: vacant, but cleanliness is left alone (no detector for dishes).
+        # People gone, dishes unknown (no detector for dishes): assume they left dishes, never Ready.
         self.post(f"/api/v1/cameras/{self.camera.pk}/frame/", self.frame_payload([{"zone": self.zone.pk, "occupied": False, "dishes": None}]))
-        self.assertEqual(self.status(), TableStatus.READY)
+        self.assertEqual(self.status(), TableStatus.VACANT_NEEDS_CLEARING)
         # With a dish-capable detector: dishes seen -> needs clearing; dishes gone -> cleaning required, never Ready.
         self.post(f"/api/v1/cameras/{self.camera.pk}/frame/", self.frame_payload([{"zone": self.zone.pk, "occupied": False, "dishes": True}]))
         self.assertEqual(self.status(), TableStatus.VACANT_NEEDS_CLEARING)
         self.post(f"/api/v1/cameras/{self.camera.pk}/frame/", self.frame_payload([{"zone": self.zone.pk, "occupied": False, "dishes": False}]))
         self.assertEqual(self.status(), TableStatus.CLEANING_REQUIRED)
 
-    def test_auto_mark_clean_changes_table_to_ready(self):
-        # When auto_mark_clean is True in the confirmed change, blank table becomes READY
-        self.post(f"/api/v1/cameras/{self.camera.pk}/frame/", self.frame_payload([{"zone": self.zone.pk, "occupied": False, "dishes": True}]))
-        self.assertEqual(self.status(), TableStatus.VACANT_NEEDS_CLEARING)
+    def test_camera_cannot_mark_a_table_ready(self):
+        # Even if a worker still sends the old auto_mark_clean flag, a person has to confirm Ready.
+        self.post(f"/api/v1/cameras/{self.camera.pk}/frame/", self.frame_payload([{"zone": self.zone.pk, "occupied": True, "dishes": True}]))
+        self.assertEqual(self.status(), TableStatus.OCCUPIED)
         self.post(f"/api/v1/cameras/{self.camera.pk}/frame/", self.frame_payload([{"zone": self.zone.pk, "occupied": False, "dishes": False, "auto_mark_clean": True}]))
-        self.assertEqual(self.status(), TableStatus.READY)
+        self.assertEqual(self.status(), TableStatus.CLEANING_REQUIRED)
 
     def test_console_state_includes_waiter_and_capacity(self):
         self.table.assigned_waiter = self.waiter
@@ -507,6 +507,22 @@ class ConsoleAndZoneTests(CameraCase):
         response = self.client.post(url, json.dumps([{"table": other_table.pk, "points": SQUARE}]), content_type="application/json")
         self.assertEqual(response.status_code, 400)
         self.assertContains(self.client.get(reverse("cctv:zones", args=[self.camera.pk])), "Finish zone")
+
+    def test_bad_zone_saves_are_refused_and_keep_the_old_zones(self):
+        self.client.force_login(self.manager)
+        url = reverse("cctv:save_zones", args=[self.camera.pk])
+        before = list(TableZone.objects.filter(camera=self.camera).values_list("pk", flat=True))
+        self.assertTrue(before)
+        bad_payloads = [
+            [{"table": self.table.pk, "points": SQUARE}, {"table": self.table.pk, "points": SQUARE}],  # same table twice
+            [1, 2, 3],                                                                                  # not zones
+            [{"table": "abc", "points": SQUARE}],                                                       # not a table id
+            [{"points": SQUARE}],                                                                       # no table
+        ]
+        for payload in bad_payloads:
+            response = self.client.post(url, json.dumps(payload), content_type="application/json")
+            self.assertEqual(response.status_code, 400, payload)
+        self.assertEqual(list(TableZone.objects.filter(camera=self.camera).values_list("pk", flat=True)), before)
 
     def test_camera_settings_crud(self):
         self.client.force_login(self.manager)

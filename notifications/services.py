@@ -2,7 +2,10 @@
 from datetime import timedelta
 
 from django.contrib.auth.models import User
+from django.db.models import Q
 from django.utils import timezone
+
+from accounts.models import Role
 
 from core import realtime
 
@@ -10,8 +13,13 @@ from .models import Notification
 
 
 def staff_with_roles(restaurant, *roles):
-    """Active staff of one restaurant with any of the given roles."""
-    return User.objects.filter(is_active=True, profile__restaurant=restaurant, profile__role__in=roles)
+    """
+    Active staff of one restaurant with any of the given roles. Managers who also run this
+    restaurant ("Also manages" on their profile) count as its managers too.
+    """
+    works_here = Q(profile__restaurant=restaurant)
+    also_manages = Q(profile__role=Role.MANAGER, profile__other_restaurants=restaurant)
+    return User.objects.filter(works_here | also_manages, is_active=True, profile__role__in=roles).distinct()
 
 
 # Automatic alerts about a table's state ("T6 needs cleaning", "T2 is ready"). A camera can flip a

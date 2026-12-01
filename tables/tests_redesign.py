@@ -97,6 +97,16 @@ class WaiterDoneAndRemindTests(RedesignCase):
         self.assertEqual(task.status, WaiterTask.Status.COMPLETED)
         self.assertEqual(live(self.table).status, TableStatus.READY)
 
+    def test_done_is_refused_while_guests_are_seated(self):
+        task = tasks.create_task(table=self.table, task_type="FULL_RESET", priority="NORMAL",
+                                 created_by=self.manager, assignee=self.waiter)
+        services.change_table_state(self.table, source=TableStatusHistory.Source.OVERRIDE, is_occupied=True)
+        self.client.force_login(self.waiter)
+        self.client.post(reverse("tasks:done", args=[task.pk]))
+        task.refresh_from_db()
+        self.assertNotEqual(task.status, WaiterTask.Status.COMPLETED)
+        self.assertEqual(live(self.table).status, TableStatus.OCCUPIED)
+
     def test_another_waiter_cannot_press_done(self):
         task = self.make_task()
         self.client.force_login(make_waiter(self.restaurant, "waiter2_t"))

@@ -97,18 +97,19 @@ def record_inspection(table, user, *, customers_present, plates_present, glasses
     return inspection
 
 
-def record_detection(table, *, customers_present, dishes_present=None, confidence=None, device_id="", auto_mark_clean=False):
+def record_detection(table, *, customers_present, dishes_present=None, confidence=None, device_id=""):
     """
     A camera / computer-vision result. Stored always; applied to the table only
     when its confidence is high enough.
 
-    dishes_present: True / False when the detector can see tableware, None when
-    it cannot (then the table's cleanliness is left alone).
-    When auto_mark_clean is True (or AI_AUTO_VACANT is enabled), a table observed
-    without customers and without dishes is automatically marked clean and becomes Ready.
+    dishes_present: True / False when the detector can see tableware, None when it cannot.
+    A camera never marks a table clean, so it never makes a table Ready:
+      guests leave, dishes seen or unknown  -> needs clearing
+      guests leave, no dishes seen          -> cleaning required (someone still wipes and resets it)
+      dishes cleared from an empty table    -> cleaning required
+    A person confirms Ready with a table check or by completing the cleaning task.
     """
     applied = confidence is None or confidence >= settings.DETECTION_MIN_CONFIDENCE
-    auto_vacant = auto_mark_clean or getattr(settings, "AI_AUTO_VACANT", False)
     with transaction.atomic():
         table = type(table).objects.select_for_update(of=("self",)).select_related("restaurant", "assigned_waiter").get(pk=table.pk)
         was_occupied = table.is_occupied
@@ -121,15 +122,16 @@ def record_detection(table, *, customers_present, dishes_present=None, confidenc
             table_clean=None, chairs_arranged=None, ready_for_next=False,
         )
         if applied:
+            guests_left = was_occupied and not customers_present
             if dishes_present:
                 cleanliness = Cleanliness.NEEDS_CLEARING
             elif dishes_present is False:
-                if auto_vacant and not customers_present:
-                    cleanliness = Cleanliness.CLEAN
-                elif table.cleanliness == Cleanliness.NEEDS_CLEARING:
-                    cleanliness = Cleanliness.NEEDS_CLEANING  # dishes gone; a person still has to clean
+                if guests_left or (not customers_present and table.cleanliness == Cleanliness.NEEDS_CLEARING):
+                    cleanliness = Cleanliness.NEEDS_CLEANING  # no dishes, but a person still has to clean
                 else:
-                    cleanliness = None
+                    cleanliness = None  # unchanged
+            elif guests_left:
+                cleanliness = Cleanliness.NEEDS_CLEARING  # the camera can't see dishes: assume they're there
             else:
                 cleanliness = None  # unchanged (or not checked)
 
@@ -156,12 +158,7 @@ def record_detection(table, *, customers_present, dishes_present=None, confidenc
                 )
 
         inspection.resulting_status = table_services.status_of(table)
-        update_fields = ["resulting_status"]
-        if applied and cleanliness == Cleanliness.CLEAN:
-            inspection.table_clean = True
-            inspection.ready_for_next = True
-            update_fields.extend(["table_clean", "ready_for_next"])
-        inspection.save(update_fields=update_fields)
+        inspection.save(update_fields=["resulting_status"])
         # No manager notification per camera check: the floor, Live CCTV and "Needs you now" already
         # update live, and a camera re-checks tables every few seconds. Checks by people still notify.
     return inspection

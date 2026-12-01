@@ -193,6 +193,15 @@ class RestaurantSwitchTests(TestCase):
         self.client.force_login(self.waiter)
         self.assertEqual(self.client.post(reverse("core:switch_restaurant"), {"restaurant": self.second.pk}).status_code, 403)
 
+    def test_manager_of_a_second_restaurant_gets_its_notifications(self):
+        from notifications import services as notifications
+        from accounts.models import Role
+        notifications.notify_roles(self.second, [Role.MANAGER], kind=Notification.Kind.RESERVATION_CREATED,
+                                   title="New booking at Corner Kitchen")
+        self.assertTrue(Notification.objects.filter(recipient=self.manager, title="New booking at Corner Kitchen").exists())
+        # Waiters don't become staff of the second restaurant through someone else's link.
+        self.assertNotIn(self.waiter, notifications.staff_with_roles(self.second, Role.MANAGER, Role.WAITER))
+
     def test_single_restaurant_manager_sees_no_switch(self):
         solo = make_manager(self.second, "solo_manager")
         self.client.force_login(solo)

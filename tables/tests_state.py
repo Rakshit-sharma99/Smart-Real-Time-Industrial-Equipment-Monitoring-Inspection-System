@@ -106,15 +106,18 @@ class InspectionTests(BaseCase):
         self.assertFalse(detection.applied)
         self.assertEqual(self.status(), S.READY)
 
-    def test_auto_mark_clean_makes_blank_table_ready(self):
-        # Start from a dirty table
-        inspections.record_detection(self.table, customers_present=False, dishes_present=True, confidence=0.9)
+    def test_camera_never_makes_a_table_ready_when_guests_leave(self):
+        inspections.record_detection(self.table, customers_present=True, dishes_present=False, confidence=0.9)
+        self.assertEqual(self.status(), S.OCCUPIED)
+        # Guests leave and the camera sees no dishes: still has to be cleaned by a person.
+        inspections.record_detection(self.table, customers_present=False, dishes_present=False, confidence=0.9)
+        self.assertEqual(self.status(), S.CLEANING_REQUIRED)
+
+    def test_guests_leaving_with_dishes_unknown_needs_clearing(self):
+        # A people-only detector (no dish detection) sees the guests go.
+        inspections.record_detection(self.table, customers_present=True, confidence=0.9)
+        inspections.record_detection(self.table, customers_present=False, confidence=0.9)
         self.assertEqual(self.status(), S.VACANT_NEEDS_CLEARING)
-        # Blank table detected with auto_mark_clean=True -> directly becomes READY
-        inspections.record_detection(
-            self.table, customers_present=False, dishes_present=False, confidence=0.9, auto_mark_clean=True
-        )
-        self.assertEqual(self.status(), S.READY)
 
     def test_camera_detection_notifies_assigned_waiter_when_dishes_detected(self):
         self.table.assigned_waiter = self.waiter
