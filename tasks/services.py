@@ -344,6 +344,11 @@ def remind(task, *, user):
 def finish(task, *, user):
     """Start (if still assigned) and complete a task with the standard "clean and ready" check."""
     from inspections.forms import AFTER_CLEANING
+    # The one-tap answers say "no guests". Don't let them close a sitting that is still going on.
+    if type(task.table).objects.filter(pk=task.table_id, is_occupied=True).exists():
+        raise ValidationError(
+            f"Guests are still seated at {task.table.label}. Open the task and fill in the table check instead."
+        )
     check = {key: value == "1" for key, value in AFTER_CLEANING.items()}
     if task.status == Status.ASSIGNED:
         task = start(task, user=user)

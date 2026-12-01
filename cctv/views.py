@@ -2,6 +2,7 @@ import json
 
 from django.contrib import messages
 from django.core.exceptions import ValidationError
+from django.db import transaction
 from django.http import FileResponse, Http404, HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.views.decorators.http import require_POST
@@ -96,20 +97,27 @@ def save_zones(request, pk):
         assert isinstance(payload, list)
     except (ValueError, AssertionError):
         return JsonResponse({"error": "Send a JSON list of zones.", "details": {}}, status=400)
-    table_ids = {int(item.get("table", 0)) for item in payload}
+    try:
+        table_ids = [int(item["table"]) for item in payload]
+    except (TypeError, KeyError, ValueError):
+        return JsonResponse({"error": "Each zone needs a table id.", "details": {}}, status=400)
+    if len(set(table_ids)) != len(table_ids):
+        return JsonResponse({"error": "A table can only have one zone per camera.", "details": {}}, status=400)
     tables = {t.pk: t for t in RestaurantTable.objects.filter(restaurant=request.restaurant, pk__in=table_ids)}
     if len(tables) != len(table_ids):
         return JsonResponse({"error": "Unknown table in the zones.", "details": {}}, status=400)
     new_zones = []
-    for item in payload:
-        zone = TableZone(camera=camera, table=tables[int(item["table"])], points=item.get("points"))
+    for item, table_id in zip(payload, table_ids):
+        zone = TableZone(camera=camera, table=tables[table_id], points=item.get("points"))
         try:
             zone.clean()
         except ValidationError as exc:
             return JsonResponse({"error": "Invalid zone.", "details": exc.message_dict}, status=400)
         new_zones.append(zone)
-    camera.zones.all().delete()
-    TableZone.objects.bulk_create(new_zones)
+    # Replace in one transaction: if saving fails, the camera keeps its old zones.
+    with transaction.atomic():
+        camera.zones.all().delete()
+        TableZone.objects.bulk_create(new_zones)
     return JsonResponse({"saved": len(new_zones)})
 
 

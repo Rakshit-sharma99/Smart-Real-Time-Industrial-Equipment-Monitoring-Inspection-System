@@ -93,7 +93,7 @@ def mark_offline(camera, error):
 def apply_zone_changes(camera, changes):
     """
     Confirmed (temporally smoothed) changes from the worker:
-    [{"zone": id, "occupied": bool, "dishes": bool|None, "confidence": float, "auto_mark_clean": bool}]
+    [{"zone": id, "occupied": bool, "dishes": bool|None, "confidence": float}]
     Each one becomes a camera inspection that updates the table.
     """
     zones = {z.pk: z for z in TableZone.objects.filter(camera=camera).select_related("table__restaurant")}
@@ -106,7 +106,6 @@ def apply_zone_changes(camera, changes):
             inspection = inspection_services.record_detection(
                 zone.table, customers_present=change["occupied"], dishes_present=change.get("dishes"),
                 confidence=change.get("confidence"), device_id=camera.name,
-                auto_mark_clean=change.get("auto_mark_clean", False),
             )
         applied.append({"table": zone.table.label, "inspection": inspection.reference, "status": inspection.resulting_status})
     realtime.publish("camera.changed", restaurant_id=camera.restaurant_id, topics=["cameras"], everyone=True,

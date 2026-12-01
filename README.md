@@ -71,7 +71,7 @@ On Live CCTV a demo video plays in the browser at full frame rate. The worker an
 
 **How the camera decides** (`cctv/analysis.py`, `cctv/timeline.py`):
 - Only **seated** people occupy a table. A person whose head is well above the table area (a waiter wiping or serving, someone walking past or just arriving) is counted as *standing*.
-- Guests who leave dishes make the table **Needs cleaning**; it becomes **Free** once someone has come and cleared it. Dishes don't vanish by themselves (a missed detection keeps the table dirty) and don't appear on a clean table nobody sat at (a napkin holder is not a cup).
+- Guests who leave dishes make the table **Needs cleaning**; once someone has come and cleared it, it shows **Cleaning required** until a waiter or manager confirms it **Ready**. Dishes don't vanish by themselves (a missed detection keeps the table dirty) and don't appear on a clean table nobody sat at (a napkin holder is not a cup).
 - A "seated" shorter than 2 s (someone bending over) is ignored.
 
 **Service alerts:**
@@ -145,7 +145,7 @@ Instead of manually drawing polygons, the system uses YOLO instance segmentation
 3. State transitions reflect automatically in real-time:
    - **Customer Seated** $\rightarrow$ **Occupied** (blocks new bookings from taking the table, shows assigned waiter).
    - **Dishes / Leftovers remaining** $\rightarrow$ **Clean the table / Needs clearing** (dispatches a cleaning alert notification to the assigned waiter).
-   - **Blank table (No customers & No dishes)** $\rightarrow$ Auto-transitions directly to **Vacant / Ready**, instantly broadcasting over WebSockets to receptionist and manager screens.
+   - **Guests leave, no dishes seen** $\rightarrow$ **Cleaning required**. The camera never marks a table clean: a waiter or manager confirms **Ready** with a table check or by completing the cleaning task, and receptionist and manager screens update over WebSockets.
 4. If the stream drops, the worker reports DISCONNECTED and tables keep their last known state until a person or a reconnected camera says otherwise. Managers can always override, with a reason, and the audit log records the source of every change (camera, staff check, task, booking, override).
 
 ## 6. Real-time synchronisation
