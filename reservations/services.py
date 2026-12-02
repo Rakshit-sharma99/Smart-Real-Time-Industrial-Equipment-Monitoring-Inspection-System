@@ -125,7 +125,8 @@ def available_tables(restaurant, *, start, end, party_size, section=None, walk_i
     the table must also be Ready right now. Smallest suitable tables first.
     """
     # Only this restaurant's tables that are in use, not blocked, and have enough seats (capacity__gte = >=).
-    tables = table_services.live_tables(restaurant).filter(is_active=True, is_blocked=False, capacity__gte=party_size)
+    tables = table_services.on_floor(
+        table_services.live_tables(restaurant).filter(is_active=True, is_blocked=False, capacity__gte=party_size), restaurant)
     if section is not None:
         tables = tables.filter(section=section)
     # The ids of tables that already have an active booking overlapping this slot (one query, put in a set).
@@ -323,6 +324,31 @@ def change_status(reservation, to_status, user, note=""):
 # table that was occupied. The table itself was already updated there; this closes the SEATED bookings
 # of that table. `user` is None for camera detections. It runs inside the caller's transaction, which
 # select_for_update() needs (it locks the booking rows while we change them).
+def seat_arriving_booking(table, user, note, now=None):
+    """
+    Guests sat down at a table (seen by a camera or a staff check). If the table is kept for a booking
+    due about now (from the hold window before its start until its end), those are the booked guests:
+    their booking becomes Seated, so the table stops being "Reserved". Runs in the caller's transaction.
+    Returns the booking, or None when nobody was expected now.
+    """
+    now = now or timezone.now()
+    hold = timedelta(minutes=table.restaurant.reservation_hold_minutes)
+    reservation = (Reservation.objects.select_for_update()
+                   .filter(table=table, status__in=Reservation.WAITING_STATUSES, start_at__lte=now + hold, end_at__gt=now)
+                   .order_by("start_at").first())
+    if reservation is None:
+        return None
+    from_status = reservation.status
+    reservation.status = Status.SEATED
+    reservation.seated_at = now
+    reservation.arrived_at = reservation.arrived_at or now
+    reservation.save(update_fields=["status", "seated_at", "arrived_at"])
+    ReservationHistory.objects.create(reservation=reservation, from_status=from_status, to_status=Status.SEATED,
+                                      changed_by=user, note=note)
+    publish(reservation)
+    return reservation
+
+
 def finish_seated_reservations(table, user, note):
     """Guests left (seen by an inspection or a camera): close their booking. The table is already updated."""
     for reservation in Reservation.objects.select_for_update().filter(table=table, status=Status.SEATED):

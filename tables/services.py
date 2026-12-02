@@ -7,7 +7,7 @@ real-time updates are never forgotten.
 """
 import io
 from collections import Counter
-from datetime import timedelta
+from datetime import datetime, time as dtime, timedelta
 
 import qrcode
 from django.core.exceptions import ValidationError
@@ -37,17 +37,48 @@ Source = TableStatusHistory.Source
 # --- Reading the live state ------------------------------------------------------------
 
 
+def on_floor(tables, restaurant):
+    """
+    The tables in play on the Floor. When the restaurant's cameras watch tables (a zone on an active
+    camera), the floor is exactly those tables: what the video shows is what the floor shows. A
+    restaurant without camera zones keeps every table, so the app also works without cameras.
+    """
+    from cctv.models import TableZone
+
+    watched = TableZone.objects.filter(camera__restaurant=restaurant, camera__is_active=True).values("table_id")
+    if not watched.exists():
+        return tables
+    return tables.filter(pk__in=watched)
+
+
+def off_camera_count(restaurant):
+    """Active tables left off the Floor because no camera watches them (0 when cameras are not used)."""
+    everyone = RestaurantTable.objects.filter(restaurant=restaurant, is_active=True)
+    return everyone.count() - on_floor(everyone, restaurant).count()
+
+
+def hold_cutoff(restaurant, now=None):
+    """
+    A waiting booking that starts before this moment holds its table ("Reserved") until the guests sit
+    down: every booking for today (so a table booked tonight is kept for those guests from the moment it
+    is booked), plus bookings just after midnight that fall inside the restaurant's hold window.
+    """
+    now = now or timezone.now()
+    tomorrow = timezone.make_aware(datetime.combine(timezone.localdate(now) + timedelta(days=1), dtime.min))
+    return max(tomorrow, now + timedelta(minutes=restaurant.reservation_hold_minutes))
+
+
 def live_tables(restaurant, now=None):
     """
     Tables of one restaurant, annotated with everything the status rule needs
     (task in progress, booking hold, next booking) in a single query.
     """
     now = now or timezone.now()
-    hold = timedelta(minutes=restaurant.reservation_hold_minutes)
     in_progress = WaiterTask.objects.filter(table=OuterRef("pk"), status=WaiterTask.Status.IN_PROGRESS)
     holding = Reservation.objects.filter(
-        table=OuterRef("pk"), status__in=Reservation.WAITING_STATUSES, start_at__lte=now + hold, end_at__gt=now
-    )
+        table=OuterRef("pk"), status__in=Reservation.WAITING_STATUSES,
+        start_at__lt=hold_cutoff(restaurant, now), end_at__gt=now,
+    ).order_by("start_at")
     upcoming = Reservation.objects.filter(
         table=OuterRef("pk"), status__in=Reservation.WAITING_STATUSES, end_at__gt=now
     ).order_by("start_at")
@@ -59,6 +90,10 @@ def live_tables(restaurant, now=None):
             reservation_hold=Exists(holding),
             next_booking_at=Subquery(upcoming.values("start_at")[:1]),
             next_booking_party=Subquery(upcoming.values("party_size")[:1]),
+            # The booking holding the table now: who it is kept for, and when they are due.
+            reserved_for=Subquery(holding.values("customer_name")[:1]),
+            reserved_at=Subquery(holding.values("start_at")[:1]),
+            reserved_party=Subquery(holding.values("party_size")[:1]),
         )
     )
 
@@ -69,10 +104,9 @@ def status_of(table, now=None):
         in_progress, hold = table.cleaning_in_progress, table.reservation_hold
     else:
         now = now or timezone.now()
-        hold_minutes = timedelta(minutes=table.restaurant.reservation_hold_minutes)
         in_progress = table.tasks.filter(status=WaiterTask.Status.IN_PROGRESS).exists()
         hold = table.reservations.filter(
-            status__in=Reservation.WAITING_STATUSES, start_at__lte=now + hold_minutes, end_at__gt=now
+            status__in=Reservation.WAITING_STATUSES, start_at__lt=hold_cutoff(table.restaurant, now), end_at__gt=now
         ).exists()
     return compute_status(
         is_active=table.is_active,

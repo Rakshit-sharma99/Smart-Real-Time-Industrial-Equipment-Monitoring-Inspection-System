@@ -1,0 +1,8 @@
+{# "Cancel booking" for a booking that is still waiting (Pending, Confirmed or Arrived). Usage: include with r=booking #}
+{% if r.status == "PENDING" or r.status == "CONFIRMED" or r.status == "ARRIVED" %}
+<form method="post" action="{% url 'reservations:change_status' r.pk %}" class="d-inline"
+      data-confirm="Cancel {{ r.customer_name }}'s booking ({{ r.party_size }} guest{{ r.party_size|pluralize }}, {{ r.table.label }})? The table is released straight away." data-confirm-title="Cancel this booking?" data-confirm-button="Yes, cancel it">
+  {% csrf_token %}<input type="hidden" name="to_status" value="CANCELLED"><input type="hidden" name="next" value="{{ request.get_full_path }}">
+  <button class="btn btn-sm btn-outline-danger" type="submit" aria-label="Cancel booking {{ r.reference }}"><i class="bi bi-x-circle" aria-hidden="true"></i> Cancel booking</button>
+</form>
+{% endif %}

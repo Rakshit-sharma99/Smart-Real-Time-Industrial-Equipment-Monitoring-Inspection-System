@@ -42,6 +42,11 @@ class Restaurant(models.Model):
         "Flag a table as stale after (minutes)", default=240, validators=[MinValueValidator(30), MaxValueValidator(1440)],
         help_text="A table that has been seated or waiting for cleaning this long is shown as 'Stale – please verify'.",
     )
+    camera_marks_free = models.BooleanField(
+        "Cameras may mark a table free", default=True,
+        help_text="When a camera sees an empty table with nothing on it but its usual items (salt, a QR stand), "
+                  "the table becomes Free by itself. Turn off to have a waiter confirm every table first.",
+    )
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

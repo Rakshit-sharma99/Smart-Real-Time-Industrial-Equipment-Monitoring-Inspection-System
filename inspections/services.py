@@ -9,10 +9,13 @@ Three sources share one rule:
 A camera can report people and dishes, but it can never declare a table clean:
 a table only becomes Ready after a person confirms it.
 """
+from datetime import timedelta
+
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import transaction
 from django.urls import reverse
+from django.utils import timezone
 
 from accounts.models import Role
 from notifications import services as notifications
@@ -22,6 +25,10 @@ from tables import services as table_services
 from tables.models import Cleanliness, TableStatus, TableStatusHistory
 
 from .models import TableInspection, TableInspectionPhoto
+
+# Shorter than this, a "sitting" that leaves no dishes behind is a waiter leaning over or someone
+# passing (or, in a short demo video, a brief visit): the table stays free instead of needing cleaning.
+SHORT_VISIT = timedelta(minutes=1)
 
 Source = TableInspection.Source
 
@@ -87,6 +94,8 @@ def record_inspection(table, user, *, customers_present, plates_present, glasses
         )
         if was_occupied and not customers_present:
             reservation_services.finish_seated_reservations(table, user, note=f"Guests left ({inspection.reference})")
+        if customers_present and not was_occupied:  # the booked guests have come: no longer "Reserved"
+            reservation_services.seat_arriving_booking(table, user, note=f"Guests at the table ({inspection.reference})")
         if customers_present and user is not None:
             table_services.mark_served(table)  # a staff member checking the table is at the guests' table
         inspection.resulting_status = table_services.status_of(table)
@@ -103,11 +112,13 @@ def record_detection(table, *, customers_present, dishes_present=None, confidenc
     when its confidence is high enough.
 
     dishes_present: True / False when the detector can see tableware, None when it cannot.
-    A camera never marks a table clean, so it never makes a table Ready:
       guests leave, dishes seen or unknown  -> needs clearing
+    When the restaurant lets cameras free tables (Restaurant.camera_marks_free, the default):
+      empty, no dishes seen                 -> Free (salt, a QR stand and other usual items don't count)
+    Otherwise a camera never marks a table clean, and a person confirms Ready:
       guests leave, no dishes seen          -> cleaning required (someone still wipes and resets it)
+      under a minute and no dishes          -> stays free (a waiter leaning over, not a meal)
       dishes cleared from an empty table    -> cleaning required
-    A person confirms Ready with a table check or by completing the cleaning task.
     """
     applied = confidence is None or confidence >= settings.DETECTION_MIN_CONFIDENCE
     with transaction.atomic():
@@ -123,8 +134,19 @@ def record_detection(table, *, customers_present, dishes_present=None, confidenc
         )
         if applied:
             guests_left = was_occupied and not customers_present
+            # Someone "seated" for under a minute who leaves no dishes on a clean table was a waiter
+            # leaning over or a passer-by, not a meal: the table simply stays free.
+            short_visit = bool(
+                guests_left and dishes_present is False and table.cleanliness == Cleanliness.CLEAN
+                and table.occupied_since and timezone.now() - table.occupied_since < SHORT_VISIT
+            )
             if dishes_present:
                 cleanliness = Cleanliness.NEEDS_CLEARING
+            elif dishes_present is False and not customers_present and table.restaurant.camera_marks_free:
+                # The restaurant lets its cameras free tables: empty, nothing but its usual items -> Free.
+                cleanliness = Cleanliness.CLEAN
+            elif short_visit:
+                cleanliness = None  # still clean: back to Ready
             elif dishes_present is False:
                 if guests_left or (not customers_present and table.cleanliness == Cleanliness.NEEDS_CLEARING):
                     cleanliness = Cleanliness.NEEDS_CLEANING  # no dishes, but a person still has to clean
@@ -144,6 +166,8 @@ def record_detection(table, *, customers_present, dishes_present=None, confidenc
             )
             if was_occupied and not customers_present:
                 reservation_services.finish_seated_reservations(table, None, note=f"Guests left ({inspection.reference})")
+            if customers_present and not was_occupied:  # the booked guests have come: no longer "Reserved"
+                reservation_services.seat_arriving_booking(table, None, note=f"Guests sat down, seen by {device_id or 'the camera'}")
 
             # Leftovers/dishes and no customers: alert the assigned waiter once, when the table is left
             # dirty - not again every time the camera confirms the same mess.

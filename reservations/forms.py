@@ -18,6 +18,7 @@ from django.utils import timezone
 from core.forms import BootstrapFormMixin
 # Sections and tables of a restaurant, used as the choices of the dropdowns / radio buttons.
 from tables.models import RestaurantSection, RestaurantTable
+from tables.services import on_floor
 
 # Reservation (for its Status choices) and the shared phone number validator.
 from .models import Reservation, phone_validator
@@ -85,7 +86,7 @@ class BookingForm(BookingSearchForm):
     # active tables. Overlap and capacity are checked later in services.create_reservation.
     def __init__(self, *args, restaurant=None, **kwargs):
         super().__init__(*args, restaurant=restaurant, **kwargs)
-        self.fields["table"].queryset = RestaurantTable.objects.filter(restaurant=restaurant, is_active=True)
+        self.fields["table"].queryset = on_floor(RestaurantTable.objects.filter(restaurant=restaurant, is_active=True), restaurant)
 
 
 # The "+ Walk-in" drawer form, posted to views.walk_in: seat guests who arrive without a booking.
@@ -104,7 +105,7 @@ class WalkInForm(BootstrapFormMixin, forms.Form):
     # uses the queryset (any active table of the restaurant), so services.seat_walk_in re-checks readiness.
     def __init__(self, *args, restaurant=None, ready_tables=None, **kwargs):
         super().__init__(*args, **kwargs)
-        self.fields["table"].queryset = RestaurantTable.objects.filter(restaurant=restaurant, is_active=True)
+        self.fields["table"].queryset = on_floor(RestaurantTable.objects.filter(restaurant=restaurant, is_active=True), restaurant)
         if ready_tables is not None:
             # Each choice is (value, label), e.g. (5, "T5 · 4 seats · Terrace").
             self.fields["table"].choices = [("", "Choose a free table")] + [

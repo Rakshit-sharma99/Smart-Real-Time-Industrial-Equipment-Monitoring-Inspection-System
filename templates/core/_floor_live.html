@@ -17,8 +17,11 @@
   <span class="occupancy-bar" aria-hidden="true">
     <span class="seg-seated" data-width="{% widthratio stats.seated stats.total 100 %}"></span><span class="seg-dirty" data-width="{% widthratio stats.dirty stats.total 100 %}"></span><span class="seg-free" data-width="{% widthratio stats.free stats.total 100 %}"></span>
   </span>
-  <span>{{ stats.total }} tables · {{ stats.seated_pct }}% of the room is seated</span>
+  <span>{{ stats.total }} table{{ stats.total|pluralize }} on camera · {{ stats.seated_pct }}% of the room is seated</span>
   {% help "states" %}
+  {% if off_camera %}
+  <span class="off-camera-note"><i class="bi bi-camera-video-off" aria-hidden="true"></i> {{ off_camera }} more table{{ off_camera|pluralize }} not seen by any camera{% if is_manager_user %} · <a href="{% url 'cctv:console' %}">add {{ off_camera|pluralize:"its zone,their zones" }}</a>{% endif %}</span>
+  {% endif %}
 </div>
 
 <div class="floor-layout">
@@ -98,6 +101,7 @@
         {% if r.status != "SEATED" %}
         <form method="post" action="{% url 'reservations:change_status' r.pk %}">{% csrf_token %}<input type="hidden" name="to_status" value="SEATED"><input type="hidden" name="next" value="{{ request.path }}"><button class="btn btn-sm btn-primary" type="submit"><i class="bi bi-door-open" aria-hidden="true"></i> Seat them</button></form>
         {% endif %}
+        {% include "reservations/_cancel_button.html" %}
       </div>
     </div>
     {% empty %}

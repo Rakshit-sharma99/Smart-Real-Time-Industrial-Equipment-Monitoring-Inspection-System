@@ -257,6 +257,17 @@ def assign_to_zones(detections, zones, width, height):
     return results
 
 
+FIXTURE_SAMPLES = 40  # recent samples of a clean, empty table used to learn what normally sits on it
+
+
+def most_common(values):
+    """The value seen most often (the smaller one on a tie, so a flickering extra object is not learned)."""
+    counts = {}
+    for value in values:
+        counts[value] = counts.get(value, 0) + 1
+    return min(counts, key=lambda v: (-counts[v], v))
+
+
 @dataclass
 class ZoneTracker:
     """
@@ -271,6 +282,22 @@ class ZoneTracker:
     streak: int = 0
     visited: bool = False  # someone came to the table since it was left dirty
     had_guests: bool = False  # guests sat here since the table was last clean
+    fixtures: int = 0  # salt, pepper, a QR stand...: objects that are on the table even when it is clean
+    clean_counts: list = field(default_factory=list)
+
+    def dishes_from_count(self, dish_count, occupied):
+        """
+        Whether there are dishes, from the number of tableware objects seen in the zone. Whatever the
+        camera sees on the table while it is clean and empty (and nobody has sat there since) is part of
+        the table - a salt shaker, a QR code stand - so only objects beyond that count as dishes.
+        """
+        clean_and_empty = self.published.get("occupied") is False and self.published.get("dishes") is False
+        starting = not self.published  # the camera's first looks at the table, before any state is published
+        if (clean_and_empty or starting) and not occupied and not self.had_guests:
+            self.clean_counts = (self.clean_counts + [dish_count])[-FIXTURE_SAMPLES:]
+            if len(self.clean_counts) >= 5:
+                self.fixtures = most_common(self.clean_counts)
+        return dish_count > self.fixtures
 
     def observe(self, occupied, dishes, someone_present=None):
         """Returns the new state to publish, or None when nothing (stable) changed.

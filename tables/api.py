@@ -11,7 +11,7 @@ class FloorApiView(APIView):
     permission_classes = [IsRestaurantStaff]
 
     def get(self, request):
-        tables = services.with_status(services.live_tables(request.restaurant).filter(is_active=True))
+        tables = services.with_status(services.on_floor(services.live_tables(request.restaurant).filter(is_active=True), request.restaurant))
         return Response({
             "summary": services.floor_summary(tables),
             "tables": [

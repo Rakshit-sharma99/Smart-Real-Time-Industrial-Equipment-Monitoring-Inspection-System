@@ -182,6 +182,12 @@ class AnalysisTests(TestCase):
 
 
 class CameraCase(TestCase):
+
+    def strict_camera(self):
+        """Turn off "Cameras may mark a table free": only a person can make a table Ready."""
+        from tables.models import Restaurant
+        Restaurant.objects.filter(pk=self.table.restaurant_id).update(camera_marks_free=False)
+        self.table.restaurant.camera_marks_free = False
     @classmethod
     def setUpTestData(cls):
         cls.restaurant = make_restaurant()
@@ -260,6 +266,7 @@ class WorkerApiTests(CameraCase):
         self.assertEqual(self.post(f"/api/v1/cameras/{self.camera.pk}/frame/", payload).status_code, 400)
 
     def test_confirmed_changes_update_the_table_through_a_camera_check(self):
+        self.strict_camera()  # restaurant setting off: a person confirms Ready
         changes = [{"zone": self.zone.pk, "occupied": True, "dishes": None, "confidence": 0.8}]
         response = self.post(f"/api/v1/cameras/{self.camera.pk}/frame/", self.frame_payload(changes))
         self.assertEqual(response.json()["applied"][0]["status"], TableStatus.OCCUPIED)
@@ -276,6 +283,7 @@ class WorkerApiTests(CameraCase):
         self.assertEqual(self.status(), TableStatus.CLEANING_REQUIRED)
 
     def test_camera_cannot_mark_a_table_ready(self):
+        self.strict_camera()  # restaurant setting off: a person confirms Ready
         # Even if a worker still sends the old auto_mark_clean flag, a person has to confirm Ready.
         self.post(f"/api/v1/cameras/{self.camera.pk}/frame/", self.frame_payload([{"zone": self.zone.pk, "occupied": True, "dishes": True}]))
         self.assertEqual(self.status(), TableStatus.OCCUPIED)
@@ -450,6 +458,109 @@ class DetectionRulesTests(TestCase):
         self.assertEqual(words[69], "free")    # nobody ate here, so it's no dish
 
 
+    def test_salt_and_a_qr_stand_on_the_table_are_not_dishes(self):
+        # Live camera: the clean, empty table always shows 2 small objects (salt shaker, QR code stand).
+        tracker = ZoneTracker(required=1)
+        tracker.observe(False, False, someone_present=False)
+        for _ in range(8):
+            tracker.observe(False, tracker.dishes_from_count(2, occupied=False), someone_present=False)
+        self.assertEqual(tracker.fixtures, 2)
+        # Guests eat (4 objects), then leave only the salt and the stand behind: not dishes.
+        tracker.observe(True, tracker.dishes_from_count(4, occupied=True), someone_present=True)
+        self.assertFalse(tracker.dishes_from_count(2, occupied=False))
+        # ...but a plate left next to them (3 objects) is.
+        self.assertTrue(tracker.dishes_from_count(3, occupied=False))
+
+    def test_recorded_video_learns_what_sits_on_the_clean_table(self):
+        from . import timeline
+
+        def sample(people=0, dishes=0):
+            return {1: {"people": people, "standing": 0, "dishes": dishes, "confidence": 0.9}}
+
+        def waiter(dishes):
+            return {1: {"people": 0, "standing": 1, "dishes": dishes, "confidence": 0.9}}
+
+        # clean table with salt + QR stand (1 object each frame) -> guests with plates -> guests leave,
+        # only the salt and stand remain -> later guests leave a plate behind too -> a waiter clears the
+        # plate (the video loops, so it ends as it began: clean)
+        series = ([sample(dishes=1)] * 20 + [sample(people=2, dishes=3)] * 20 + [sample(dishes=1)] * 20
+                  + [sample(people=2, dishes=3)] * 20 + [sample(dishes=2)] * 20 + [waiter(1)] * 6
+                  + [sample(dishes=1)] * 20)
+        states = [state for state, _ in timeline.zone_states(series, 1)]
+        words = ["seated" if s["occupied"] else "dirty" if s["dishes"] else "free" for s in states]
+        self.assertEqual(words[10], "free")    # salt and stand: part of the table
+        self.assertEqual(words[50], "free")    # guests left nothing but the salt and stand
+        self.assertEqual(words[90], "dirty")   # a plate was left behind
+        self.assertEqual(words[120], "free")   # the waiter took it
+
+
+class ShortVisitTests(TestCase):
+    """A camera "sitting" of under a minute that leaves no dishes is not a meal."""
+
+    def strict_camera(self):
+        """Turn off "Cameras may mark a table free": only a person can make a table Ready."""
+        from tables.models import Restaurant
+        Restaurant.objects.filter(pk=self.table.restaurant_id).update(camera_marks_free=False)
+        self.table.restaurant.camera_marks_free = False
+
+    def setUp(self):
+        from core.testutils import make_restaurant
+
+        self.table = make_table(make_restaurant(), 3)
+
+    def detect(self, **kwargs):
+        from inspections import services as inspections
+        from tables.models import RestaurantTable
+        inspections.record_detection(self.table, confidence=0.9, device_id="Hall cam", **kwargs)
+        return RestaurantTable.objects.get(pk=self.table.pk)
+
+    def test_by_default_the_camera_frees_an_empty_clean_table(self):
+        from datetime import timedelta
+        from unittest import mock
+        from django.utils import timezone
+        from tables import services as table_services
+        from tables.models import TableStatus
+
+        self.assertTrue(self.table.restaurant.camera_marks_free)
+        self.detect(customers_present=True, dishes_present=True)
+        with mock.patch("django.utils.timezone.now", return_value=timezone.now() + timedelta(minutes=40)):
+            table = self.detect(customers_present=False, dishes_present=True)
+            self.assertEqual(table_services.status_of(table), TableStatus.VACANT_NEEDS_CLEARING)  # plates left
+            table = self.detect(customers_present=False, dishes_present=False)  # the camera saw them cleared
+        self.assertEqual(table_services.status_of(table), TableStatus.READY)
+
+    def test_a_brief_visit_leaves_the_table_free(self):
+        from datetime import timedelta
+        from unittest import mock
+        from django.utils import timezone
+        from tables import services as table_services
+        from tables.models import TableStatus
+
+        self.detect(customers_present=True, dishes_present=False)
+        later = timezone.now() + timedelta(seconds=20)
+        with mock.patch("django.utils.timezone.now", return_value=later):
+            table = self.detect(customers_present=False, dishes_present=False)
+        self.assertEqual(table_services.status_of(table), TableStatus.READY)
+
+    def test_real_guests_still_need_the_table_checked(self):
+        self.strict_camera()  # restaurant setting off: a person confirms Ready
+        from datetime import timedelta
+        from unittest import mock
+        from django.utils import timezone
+        from tables import services as table_services
+        from tables.models import TableStatus
+
+        self.detect(customers_present=True, dishes_present=False)
+        later = timezone.now() + timedelta(minutes=25)
+        with mock.patch("django.utils.timezone.now", return_value=later):
+            table = self.detect(customers_present=False, dishes_present=False)
+        self.assertEqual(table_services.status_of(table), TableStatus.CLEANING_REQUIRED)
+        # Dishes left behind always need clearing, however short the visit.
+        self.detect(customers_present=True, dishes_present=False)
+        table = self.detect(customers_present=False, dishes_present=True)
+        self.assertEqual(table_services.status_of(table), TableStatus.VACANT_NEEDS_CLEARING)
+
+
 class FilePlaybackTests(TestCase):
     """A demo video plays at normal speed by the clock, instead of one frame per detection."""
 
@@ -575,6 +686,27 @@ class ConsoleAndZoneTests(CameraCase):
             camera.refresh_from_db()
             self.assertEqual(camera.frames_to_confirm, 4)
             self.assertEqual(camera.source_type, Camera.SourceType.FILE)
+
+    def test_floor_shows_only_tables_a_camera_watches(self):
+        from tables import services as table_services
+        from tables.models import RestaurantTable
+
+        extra = make_table(self.restaurant, 77)
+        tables = table_services.live_tables(self.restaurant).filter(is_active=True)
+        on_floor = table_services.on_floor(tables, self.restaurant)
+        self.assertEqual(list(on_floor.values_list("pk", flat=True)), [self.table.pk])
+        all_active = RestaurantTable.objects.filter(restaurant=self.restaurant, is_active=True).count()
+        self.assertEqual(table_services.off_camera_count(self.restaurant), all_active - 1)
+        self.client.force_login(self.manager)
+        page = self.client.get(reverse("core:manager_dashboard"))
+        self.assertContains(page, self.table.label)
+        self.assertNotContains(page, "Table 77")  # not on the floor, not offered for walk-ins or bookings
+        self.assertContains(page, "not seen by any camera")
+        # A switched-off camera watches nothing, and without any zones every table is back.
+        self.camera.is_active = False
+        self.camera.save()
+        self.assertIn(extra.pk, table_services.on_floor(tables, self.restaurant).values_list("pk", flat=True))
+        self.assertEqual(table_services.off_camera_count(self.restaurant), 0)
 
     def test_seat_counts_cover_only_tables_with_a_zone(self):
         from cctv import services

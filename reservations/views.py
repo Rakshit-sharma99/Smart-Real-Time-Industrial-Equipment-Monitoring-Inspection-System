@@ -311,4 +311,5 @@ def change_status(request, pk):
     # Go back to "next" if it is a path starting with "/" (unlike back_to_floor, "//" is not rejected here),
     # otherwise to the booking's detail page.
     next_url = request.POST.get("next", "")
-    return redirect(next_url if next_url.startswith("/") else reverse("reservations:detail", args=[pk]))
+    safe = next_url.startswith("/") and not next_url.startswith("//")
+    return redirect(next_url if safe else reverse("reservations:detail", args=[pk]))

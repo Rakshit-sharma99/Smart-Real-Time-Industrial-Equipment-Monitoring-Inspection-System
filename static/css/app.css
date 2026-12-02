@@ -1269,3 +1269,12 @@ a:hover { color: var(--brand-ink); }
 @media (prefers-reduced-transparency: reduce) {
   .card, .table-tile, .state-count, .drawer, .dropdown-menu, .modal-content, .sidebar-inner { -webkit-backdrop-filter: none; backdrop-filter: none; background: var(--surface-solid); }
 }
+.off-camera-note { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; background: var(--surface-2); border: 1px solid var(--line); color: var(--muted); font-size: 0.8rem; }
+.off-camera-note a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--brand); text-underline-offset: 3px; }
+.state-total { flex-wrap: wrap; }
+
+/* A table kept for a booking: its own violet look, with who it is for and when they are due. */
+.table-tile[data-status="RESERVED"] { --tile-bg: rgba(124, 92, 255, 0.16); --tile-ink: #5b3fd6; --tile-dot: #7c5cff; }
+[data-theme="dark"] .table-tile[data-status="RESERVED"] { --tile-bg: rgba(150, 125, 255, 0.18); --tile-ink: #c4b5ff; --tile-dot: #9d86ff; }
+.tile-reserved { display: flex; flex-direction: column; gap: 2px; }
+.tile-reserved-who { font-family: var(--display); font-weight: 750; font-size: 1.05rem; letter-spacing: -0.02em; color: var(--tile-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

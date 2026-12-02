@@ -10,6 +10,7 @@ from inspections.models import TableInspection
 from notifications.models import Notification
 from reservations import services as bookings
 from reservations.models import Reservation
+from tables import services as table_services
 from tasks import services as tasks
 from tasks.models import WaiterTask
 
@@ -41,6 +42,12 @@ class StatusRuleTests(TestCase):
 
 
 class BaseCase(TestCase):
+
+    def strict_camera(self):
+        """Turn off "Cameras may mark a table free": only a person can make a table Ready."""
+        from tables.models import Restaurant
+        Restaurant.objects.filter(pk=self.table.restaurant_id).update(camera_marks_free=False)
+        self.table.restaurant.camera_marks_free = False
     @classmethod
     def setUpTestData(cls):
         cls.restaurant = make_restaurant()
@@ -94,6 +101,7 @@ class InspectionTests(BaseCase):
         self.assertIn(Notification.Kind.CLEANING_NEEDED, kinds)
 
     def test_camera_reports_dishes_but_never_makes_table_ready(self):
+        self.strict_camera()  # restaurant setting off: a person confirms Ready
         inspections.record_detection(self.table, customers_present=False, dishes_present=True,
                                      confidence=0.9, device_id="cam-1")
         self.assertEqual(self.status(), S.VACANT_NEEDS_CLEARING)
@@ -107,10 +115,18 @@ class InspectionTests(BaseCase):
         self.assertEqual(self.status(), S.READY)
 
     def test_camera_never_makes_a_table_ready_when_guests_leave(self):
+        self.strict_camera()  # restaurant setting off: a person confirms Ready
+        from datetime import timedelta
+        from unittest import mock
+
+        from django.utils import timezone
+
         inspections.record_detection(self.table, customers_present=True, dishes_present=False, confidence=0.9)
         self.assertEqual(self.status(), S.OCCUPIED)
-        # Guests leave and the camera sees no dishes: still has to be cleaned by a person.
-        inspections.record_detection(self.table, customers_present=False, dishes_present=False, confidence=0.9)
+        # Guests eat for a while, leave, and the camera sees no dishes: still has to be cleaned by a person.
+        # (Under a minute with no dishes is a waiter leaning over, not guests: see cctv ShortVisitTests.)
+        with mock.patch("django.utils.timezone.now", return_value=timezone.now() + timedelta(minutes=30)):
+            inspections.record_detection(self.table, customers_present=False, dishes_present=False, confidence=0.9)
         self.assertEqual(self.status(), S.CLEANING_REQUIRED)
 
     def test_guests_leaving_with_dishes_unknown_needs_clearing(self):
@@ -214,9 +230,58 @@ class ReservationTests(BaseCase):
         self.book(at(hours=3, minutes=30))  # starts exactly when the first ends: allowed
         self.assertEqual(Reservation.objects.count(), 2)
 
-    def test_future_booking_does_not_block_table_now(self):
-        self.book(at(hours=5))
-        self.assertEqual(self.status(), S.READY)
+    def test_booking_later_today_reserves_the_table_but_tomorrow_does_not(self):
+        from datetime import datetime, time, timedelta
+        from unittest import mock
+
+        from django.utils import timezone
+
+        noon = timezone.make_aware(datetime.combine(timezone.localdate(), time(12, 0)))
+        with mock.patch("django.utils.timezone.now", return_value=noon):
+            tomorrow = self.book(noon + timedelta(days=1))
+            self.assertEqual(self.status(), S.READY)          # tomorrow's guests don't block today
+            self.book(noon + timedelta(hours=8))               # 8 PM tonight
+            self.assertEqual(self.status(), S.RESERVED)       # kept for them from now on
+            table = table_services.with_status(table_services.live_tables(self.restaurant).filter(pk=self.table.pk))[0]
+            self.assertEqual(table.reserved_party, 2)
+            self.assertNotEqual(table.reserved_at, tomorrow.start_at)
+
+    def test_reserved_until_the_booked_guests_sit_down(self):
+        booking = self.book(at(minutes=10))
+        self.assertEqual(self.status(), S.RESERVED)
+        # The camera sees guests sit at the table around the booking time: those are the booked guests.
+        inspections.record_detection(self.table, customers_present=True, dishes_present=False, confidence=0.9,
+                                     device_id="Hall cam")
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, Reservation.Status.SEATED)
+        self.assertIsNotNone(booking.seated_at)
+        self.assertEqual(self.status(), S.OCCUPIED)
+        self.assertTrue(booking.history.filter(to_status=Reservation.Status.SEATED, note__contains="Hall cam").exists())
+
+    def test_guests_hours_early_do_not_take_tonights_booking(self):
+        from datetime import datetime, time, timedelta
+        from unittest import mock
+
+        from django.utils import timezone
+
+        noon = timezone.make_aware(datetime.combine(timezone.localdate(), time(12, 0)))
+        with mock.patch("django.utils.timezone.now", return_value=noon):
+            booking = self.book(noon + timedelta(hours=8))
+            inspections.record_detection(self.table, customers_present=True, dishes_present=False, confidence=0.9)
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, Reservation.Status.CONFIRMED)  # still waiting for its own guests
+
+    def test_reserved_card_names_the_guest_except_for_waiters(self):
+        from django.template.loader import render_to_string
+
+        self.book(at(minutes=15))
+        table = table_services.with_status(table_services.live_tables(self.restaurant).filter(pk=self.table.pk))[0]
+        html = render_to_string("partials/table_tile.html", {"t": table, "is_waiter_user": False})
+        self.assertIn("Mehta", html)
+        self.assertIn('data-status="RESERVED"', html)
+        html = render_to_string("partials/table_tile.html", {"t": table, "is_waiter_user": True})
+        self.assertNotIn("Mehta", html)
+        self.assertIn("Booked guests", html)
 
     def test_table_shows_reserved_during_hold_window(self):
         self.book(at(minutes=20))

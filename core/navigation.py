@@ -17,6 +17,7 @@ class NavItem:
 NAV_BY_ROLE = {
     Role.MANAGER: [
         NavItem("floor", "Floor", "bi-grid-1x2", "core:manager_dashboard"),
+        NavItem("bookings", "Bookings", "bi-calendar-event", "reservations:list"),
         NavItem("tasks", "Tasks", "bi-list-check", "tasks:list"),
         NavItem("cctv", "Cameras", "bi-camera-video", "cctv:console"),
         NavItem("reports", "Reports", "bi-bar-chart-line", "reports:home"),
@@ -37,7 +38,7 @@ NAV_BY_ROLE = {
 # URL namespace -> sidebar key, per role.
 SECTION_BY_NAMESPACE = {
     Role.MANAGER: {"core": "floor", "cctv": "cctv", "tables": "floor", "inspections": "floor", "tasks": "tasks",
-                   "reservations": "floor", "accounts": "settings", "reports": "reports", "notifications": "floor"},
+                   "reservations": "bookings", "accounts": "settings", "reports": "reports", "notifications": "floor"},
     Role.WAITER: {"tasks": "waiter", "tables": "waiter", "inspections": "waiter", "notifications": "waiter"},
     Role.RECEPTIONIST: {"reservations": "floor", "tables": "floor", "notifications": "floor"},
 }
@@ -60,8 +61,10 @@ def active_section(request):
         return "settings"
     if match.view_name == "inspections:scanner" and role == Role.WAITER:
         return "scanner"
-    if match.view_name.startswith("reservations:") and match.view_name != "reservations:desk" and role == Role.RECEPTIONIST:
+    if match.view_name.startswith("reservations:") and match.view_name != "reservations:desk" and role in (Role.RECEPTIONIST, Role.MANAGER):
         return "bookings"
+    if match.view_name == "reservations:desk" and role == Role.MANAGER:
+        return "floor"
     return SECTION_BY_NAMESPACE.get(role, {}).get(match.namespace, "")
 
 
@@ -74,7 +77,7 @@ def nav_badges(request):
     from . import services
 
     restaurant = request.restaurant
-    tables = table_services.with_status(table_services.live_tables(restaurant).filter(is_active=True))
+    tables = table_services.with_status(table_services.on_floor(table_services.live_tables(restaurant).filter(is_active=True), restaurant))
     return {
         "floor": len(services.attention_items(restaurant, tables)),
         "tasks": WaiterTask.objects.for_restaurant(restaurant).active().count(),

@@ -99,7 +99,8 @@ def forecast_tables(restaurant, now=None):
     now = now or timezone.now()
     sitting, reset = typical_minutes(restaurant, now)
     # This restaurant's active tables with their current status, timers (occupied_since, dirty_since) attached.
-    tables = table_services.with_status(table_services.live_tables(restaurant).filter(is_active=True), now)
+    tables = table_services.with_status(
+        table_services.on_floor(table_services.live_tables(restaurant).filter(is_active=True), restaurant), now)
     forecasts = []
     for table in tables:
         status = table.status

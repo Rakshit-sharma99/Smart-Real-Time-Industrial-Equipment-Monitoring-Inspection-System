@@ -25,9 +25,9 @@ from .models import DisplayState, RestaurantTable, TableStatus
 def floor_context(request):
     """Tables grouped by section, filtered by the query string. Shared by every dashboard."""
     form = FloorFilterForm(request.GET or None, restaurant=request.restaurant)
-    tables = services.with_status(
-        services.live_tables(request.restaurant).filter(is_active=True).order_by("section__sort_order", "number")
-    )
+    tables = services.with_status(services.on_floor(
+        services.live_tables(request.restaurant).filter(is_active=True), request.restaurant
+    ).order_by("section__sort_order", "number"))
     shown = form.filter(tables)
     sections = [(section, list(rows)) for section, rows in groupby(shown, key=lambda t: t.section)]
     return {

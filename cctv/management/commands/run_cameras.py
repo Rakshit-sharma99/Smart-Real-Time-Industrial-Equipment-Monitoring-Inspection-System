@@ -231,9 +231,10 @@ class CameraRunner:
         results, changes = {}, []
         for zone_id, counts in per_zone.items():
             occupied = counts["people"] > 0
-            dishes = (counts["dishes"] > 0) if self.detector.dishes_supported else None
-            results[zone_id] = {**counts, "occupied": occupied, "dishes_present": dishes}
             tracker = self.trackers.setdefault(zone_id, ZoneTracker(required=self.camera.frames_to_confirm))
+            # Salt, QR stands and the like that sit on the clean table don't count as dishes.
+            dishes = tracker.dishes_from_count(counts["dishes"], occupied) if self.detector.dishes_supported else None
+            results[zone_id] = {**counts, "occupied": occupied, "dishes_present": dishes}
             someone = bool(counts["people"] or counts.get("standing")) if dishes is not None else None
             confirmed = tracker.observe(occupied, dishes, someone_present=someone)
             if confirmed is not None:

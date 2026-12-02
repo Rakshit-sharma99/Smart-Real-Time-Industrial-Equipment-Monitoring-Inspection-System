@@ -25,7 +25,7 @@
       {% for status in next_statuses %}
       <form method="post" action="{% url 'reservations:change_status' reservation.pk %}"{% if status == "CANCELLED" or status == "NO_SHOW" %} data-confirm="Mark {{ reservation.reference }} as {{ status|lower }}? The table slot is released." data-confirm-button="Yes"{% endif %}>
         {% csrf_token %}<input type="hidden" name="to_status" value="{{ status }}">
-        <button class="btn {% if status == 'SEATED' %}btn-primary{% elif status == 'CANCELLED' or status == 'NO_SHOW' %}btn-outline-danger{% else %}btn-outline-secondary{% endif %}" type="submit">{% if status == "COMPLETED" %}Guests left{% else %}{{ status|title|cut:"_" }}{% endif %}</button>
+        <button class="btn {% if status == 'SEATED' %}btn-primary{% elif status == 'CANCELLED' or status == 'NO_SHOW' %}btn-outline-danger{% else %}btn-outline-secondary{% endif %}" type="submit">{% if status == "COMPLETED" %}Guests left{% elif status == "CANCELLED" %}Cancel booking{% elif status == "NO_SHOW" %}Didn't come (no-show){% else %}{{ status|title|cut:"_" }}{% endif %}</button>
       </form>
       {% endfor %}
     </div></div>

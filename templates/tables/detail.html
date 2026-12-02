@@ -132,11 +132,12 @@
         <div class="tab-pane fade" id="tab-bookings" role="tabpanel">
           {% if bookings %}
           <div class="table-wrap"><div class="table-responsive"><table class="table table-sm align-middle">
-            <thead><tr><th scope="col">Time</th><th scope="col">Guests</th>{% if show_customers %}<th scope="col">Customer</th>{% endif %}<th scope="col">Status</th></tr></thead>
+            <thead><tr><th scope="col">Time</th><th scope="col">Guests</th>{% if show_customers %}<th scope="col">Customer</th>{% endif %}<th scope="col">Status</th>{% if show_customers %}<th scope="col"><span class="visually-hidden">Actions</span></th>{% endif %}</tr></thead>
             <tbody>{% for r in bookings %}
               <tr><td class="text-nowrap">{% if show_customers %}<a href="{% url 'reservations:detail' r.pk %}">{{ r.start_at|when }}</a>{% else %}{{ r.start_at|when }}{% endif %}</td><td>{{ r.party_size }}</td>
                 {% if show_customers %}<td>{{ r.customer_name }}</td>{% endif %}
-                <td>{% include "partials/status_badge.html" with status=r.status label=r.get_status_display %}</td></tr>
+                <td>{% include "partials/status_badge.html" with status=r.status label=r.get_status_display %}</td>
+                {% if show_customers %}<td class="text-end">{% include "reservations/_cancel_button.html" %}</td>{% endif %}</tr>
             {% endfor %}</tbody>
           </table></div></div>
           {% else %}{% include "partials/empty_state.html" with icon="bi-calendar" title="No current bookings" %}{% endif %}

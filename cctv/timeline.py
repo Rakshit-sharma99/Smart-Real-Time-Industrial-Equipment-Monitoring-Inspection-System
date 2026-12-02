@@ -18,7 +18,7 @@ from pathlib import Path
 import cv2
 from django.conf import settings
 
-from .analysis import assign_to_zones
+from .analysis import assign_to_zones, most_common
 from .detectors import Detection
 
 STEP = 0.25        # seconds of video between analysed frames
@@ -108,22 +108,36 @@ def zone_series(timeline, zones):
 
 def zone_states(series, zone_id, dishes_supported=True):
     """
-    The published state for every sample of one table: smoothed_state() plus one rule from the real
-    world - dishes do not vanish by themselves. Once guests have left dishes behind, "no dishes" only
-    counts when somebody (a waiter, or anyone) came to the table since; otherwise the detector missed
-    them and the table stays dirty. The video loops, so the pass runs twice round to start from the
-    state the loop ends in.
+    The published state for every sample of one table. Objects that sit on the table while it is
+    clean and empty (salt, a QR code stand) are learned first and don't count as dishes afterwards.
+    """
+    states, clean_counts = _zone_states(series, zone_id, dishes_supported, fixtures=0)
+    if dishes_supported and len(clean_counts) >= 5:
+        fixtures = most_common(clean_counts)
+        if fixtures:
+            states, _ = _zone_states(series, zone_id, dishes_supported, fixtures=fixtures)
+    return states
+
+
+def _zone_states(series, zone_id, dishes_supported, fixtures):
+    """
+    smoothed_state() plus one rule from the real world - dishes do not vanish by themselves. Once guests
+    have left dishes behind, "no dishes" only counts when somebody (a waiter, or anyone) came to the
+    table since; otherwise the detector missed them and the table stays dirty. The video loops, so the
+    pass runs twice round to start from the state the loop ends in. Also returns the tableware counts
+    seen on the empty table before its first guests (to learn its fixtures).
     """
     count = len(series)
-    raw = [smoothed_state(series, i, zone_id, dishes_supported) for i in range(count)]
+    raw = [smoothed_state(series, i, zone_id, dishes_supported, fixtures=fixtures) for i in range(count)]
     if not dishes_supported:
-        return raw
+        return raw, []
     someone = [(series[i].get(zone_id, {}).get("people", 0) + series[i].get(zone_id, {}).get("standing", 0)) > 0
                for i in range(count)]
     raw = drop_short_sittings(raw)
     states = [None] * count
+    clean_counts = []
     previous, visited, had_guests = raw[-1][0], False, raw[-1][0]["occupied"]
-    for _lap in range(2):
+    for lap in range(2):
         for i in range(count):
             state, agreement = raw[i]
             if state["occupied"]:
@@ -142,7 +156,12 @@ def zone_states(series, zone_id, dishes_supported=True):
                     had_guests = False
             previous = state
             states[i] = (state, agreement)
-    return states
+            if lap == 0 and not state["occupied"] and not had_guests and not someone[i]:
+                clean_counts.append(series[i].get(zone_id, {}).get("dishes", 0))  # before the first guests
+    # Learn only on a table that real guests use in the clip: one that is never used may simply be
+    # dirty from before the video started, and those dishes must not be taken for its salt and pepper.
+    used = any(state["occupied"] for state, _ in raw)
+    return states, clean_counts if used else []
 
 
 MIN_SITTING = 8  # samples (2 s): guests sit for minutes; a shorter "seated" is someone bending or passing
@@ -174,7 +193,7 @@ def drop_short_sittings(raw):
     return result
 
 
-def smoothed_state(series, index, zone_id, dishes_supported=True, window=WINDOW):
+def smoothed_state(series, index, zone_id, dishes_supported=True, window=WINDOW, fixtures=0):
     """
     The table's state around sample `index` by majority over +/- window samples (the video loops,
     so the window wraps around). Returns ({"occupied": bool, "dishes": bool|None}, agreement 0..1).
@@ -186,7 +205,7 @@ def smoothed_state(series, index, zone_id, dishes_supported=True, window=WINDOW)
     agreement = sum(1 for s in seated if s == occupied) / len(picks)
     dishes = None
     if dishes_supported:
-        with_dishes = [p.get("dishes", 0) > 0 for p in picks]
+        with_dishes = [p.get("dishes", 0) > fixtures for p in picks]  # beyond what the clean table holds
         dishes = sum(with_dishes) * 2 > len(picks)
         agreement = min(agreement, sum(1 for d in with_dishes if d == dishes) / len(picks))
     return {"occupied": occupied, "dishes": dishes}, round(agreement, 2)

@@ -19,12 +19,14 @@ from . import services
 def live_context(request):
     """The part that refreshes live: counts, to-do list and floor."""
     restaurant = request.restaurant
-    tables = table_services.with_status(
-        table_services.live_tables(restaurant).filter(is_active=True).order_by("section__sort_order", "number")
-    )
+    # Only the tables the cameras watch, when cameras are set up (see tables.services.on_floor).
+    tables = table_services.with_status(table_services.on_floor(
+        table_services.live_tables(restaurant).filter(is_active=True), restaurant
+    ).order_by("section__sort_order", "number"))
     context = {
         "stats": services.overview_stats(tables),
         "floor_tables": tables,
+        "off_camera": table_services.off_camera_count(restaurant),
         "floor_sections": list(RestaurantSection.objects.filter(restaurant=restaurant)),
         "display_states": DisplayState.choices,
     }

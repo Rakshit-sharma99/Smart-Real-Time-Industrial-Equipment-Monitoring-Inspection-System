@@ -109,9 +109,41 @@ class RoleMatrixTests(StaffCase):
         self.assertNotContains(page, reverse("cctv:console"))
         self.client.force_login(self.manager)
         page = self.client.get(reverse("core:manager_dashboard"))
-        self.assertEqual(page.content.decode().count('class="sidebar-link'), 5)
+        self.assertEqual(page.content.decode().count('class="sidebar-link'), 6)  # Floor, Bookings, Tasks, Cameras, Reports, Settings
         self.assertContains(page, "Needs you now")
         self.assertContains(page, 'id="walkInDrawer"')  # the booking desk lives on the same screen
+
+
+class CancelBookingTests(StaffCase):
+    def test_receptionist_cancels_from_the_bookings_list(self):
+        from tables import services as table_services
+        from tables.models import TableStatus
+
+        booking = bookings.create_reservation(
+            restaurant=self.restaurant, table=self.table, customer_name="Kapoor", phone="98765 43210",
+            party_size=2, start_at=at(minutes=20), created_by=self.receptionist)
+        self.assertEqual(table_services.status_of(self.table), TableStatus.RESERVED)
+        self.client.force_login(self.receptionist)
+        listing = self.client.get(reverse("reservations:list"))
+        self.assertContains(listing, "Cancel booking")
+        response = self.client.post(reverse("reservations:change_status", args=[booking.pk]),
+                                    {"to_status": "CANCELLED", "next": reverse("reservations:list")})
+        self.assertRedirects(response, reverse("reservations:list"))
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, Reservation.Status.CANCELLED)
+        self.assertEqual(table_services.status_of(self.table), TableStatus.READY)  # released straight away
+        self.assertNotContains(self.client.get(reverse("reservations:list") + "?status=all"), "Cancel booking")
+        # A link to another site is never followed after the action.
+        other = bookings.create_reservation(
+            restaurant=self.restaurant, table=self.table, customer_name="Rao", phone="98765 43211",
+            party_size=2, start_at=at(hours=3), created_by=self.receptionist)
+        response = self.client.post(reverse("reservations:change_status", args=[other.pk]),
+                                    {"to_status": "CANCELLED", "next": "//evil.example"})
+        self.assertRedirects(response, reverse("reservations:detail", args=[other.pk]))
+        # Waiters cannot cancel bookings.
+        self.client.force_login(self.waiter)
+        self.assertEqual(self.client.post(reverse("reservations:change_status", args=[other.pk]),
+                                          {"to_status": "CANCELLED"}).status_code, 403)
 
 
 class LoginTests(StaffCase):
